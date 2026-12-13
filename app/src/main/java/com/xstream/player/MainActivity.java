@@ -413,8 +413,26 @@ public class MainActivity extends AppCompatActivity {
                         }
                     }).setNegativeButton("Tutup", null).show();
         } catch (Exception e) {
-            toast("Akun tersimpan tidak dapat dibuka: " + e.getMessage());
-            showAddXtreamAccountDialog();
+            String reason = e.getMessage() == null ? "Data terenkripsi tidak dapat dibaca." : e.getMessage();
+            new AlertDialog.Builder(this)
+                    .setTitle("Data akun Xtream bermasalah")
+                    .setMessage(reason + "\\n\\nKredensial lama tidak akan dihapus tanpa persetujuan. Kamu bisa mencoba login manual atau mereset data akun tersimpan.")
+                    .setNegativeButton("LOGIN MANUAL", (dialog, which) -> showAddXtreamAccountDialog())
+                    .setPositiveButton("RESET DATA AKUN", (dialog, which) -> {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Konfirmasi reset")
+                                .setMessage("Semua akun Xtream yang tersimpan di perangkat akan dihapus. Lanjutkan?")
+                                .setNegativeButton("BATAL", null)
+                                .setPositiveButton("RESET", (confirm, result) -> {
+                                    try {
+                                        XtreamAccountStore.reset(this);
+                                        toast("Data akun tersimpan telah direset.");
+                                        showAddXtreamAccountDialog();
+                                    } catch (Exception resetError) {
+                                        toast("Reset gagal: " + resetError.getMessage());
+                                    }
+                                }).show();
+                    }).show();
         }
     }
 
