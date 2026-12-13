@@ -2,7 +2,7 @@ name: Build XStream APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/all-in-one-package" ]
 jobs:
   build:
     runs-on: ubuntu-latest
