@@ -274,8 +274,46 @@ public final class XtreamRepository {
     private static long parseTimestamp(JSONObject row, String numericKey, String textKey) {
         Object value = row.opt(numericKey);
         if (value instanceof Number) return ((Number) value).longValue();
-        String text = row.optString(textKey, "");
-        try { return Long.parseLong(text); } catch (Exception ignored) { return 0L; }
+
+        String raw = value == null || JSONObject.NULL.equals(value)
+                ? "" : String.valueOf(value).trim();
+        if (raw.isEmpty()) raw = row.optString(textKey, "").trim();
+        if (raw.isEmpty() || "null".equalsIgnoreCase(raw)) return 0L;
+
+        // Xtream providers commonly return epoch seconds, epoch milliseconds,
+        // or a formatted date in the start/end text fields.
+        try { return Long.parseLong(raw); } catch (NumberFormatException ignored) { }
+
+        String[] patterns = {
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy-MM-dd'T'HH:mm:ss",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd:HH-mm"
+        };
+        for (String pattern : patterns) {
+            SimpleDateFormat parser = new SimpleDateFormat(pattern, Locale.US);
+            parser.setLenient(false);
+            parser.setTimeZone(TimeZone.getDefault());
+            java.text.ParsePosition position = new java.text.ParsePosition(0);
+            Date parsed = parser.parse(raw, position);
+            if (parsed != null && position.getIndex() == raw.length()) {
+                return parsed.getTime() / 1000L;
+            }
+        }
+
+        // A trailing Z explicitly marks UTC; do not interpret it as device-local time.
+        if (raw.endsWith("Z")) {
+            SimpleDateFormat utcParser =
+                    new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+            utcParser.setLenient(false);
+            utcParser.setTimeZone(TimeZone.getTimeZone("UTC"));
+            java.text.ParsePosition position = new java.text.ParsePosition(0);
+            Date parsed = utcParser.parse(raw, position);
+            if (parsed != null && position.getIndex() == raw.length()) {
+                return parsed.getTime() / 1000L;
+            }
+        }
+        return 0L;
     }
 
     private static String normalizeServer(String server) {
