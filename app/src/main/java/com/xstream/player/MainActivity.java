@@ -15,7 +15,6 @@ import android.widget.ImageView;
 import android.widget.BaseAdapter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.drawable.BitmapDrawable;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
@@ -261,7 +260,7 @@ public class MainActivity extends AppCompatActivity {
                 logo.setTag(channel.logo);
                 Bitmap cached = channel.logo.isEmpty() ? null : logoCache.get(channel.logo);
                 if (cached != null) {
-                    logo.setBackground(new BitmapDrawable(getResources(), cached));
+                    logo.setImageBitmap(cached);
                 } else if (!channel.logo.isEmpty()) {
                     final ImageView target = logo;
                     final String logoUrl = channel.logo;
@@ -272,8 +271,7 @@ public class MainActivity extends AppCompatActivity {
                             Bitmap ready = logoCache.get(logoUrl);
                             runOnUiThread(() -> {
                                 if (logoUrl.equals(target.getTag())) {
-                                    target.setBackground(new BitmapDrawable(getResources(), ready));
-                                    target.setBackgroundColor(0x00000000);
+                                    target.setImageBitmap(ready);
                                 }
                             });
                         }
@@ -291,7 +289,6 @@ public class MainActivity extends AppCompatActivity {
 
         Runnable refresh = () -> {
             visible.clear();
-            adapter.clear();
             String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
             for (int i = 0; i < channels.size(); i++) {
                 Channel ch = channels.get(i);
@@ -301,8 +298,6 @@ public class MainActivity extends AppCompatActivity {
                         || ch.group.toLowerCase(java.util.Locale.ROOT).contains(query);
                 if (groupMatch && textMatch) {
                     visible.add(i);
-                    adapter.add((i == currentChannel ? "▶  " : "") + ch.name
-                            + (ch.group.isEmpty() ? "" : "   •   " + ch.group));
                 }
             }
             adapter.notifyDataSetChanged();
