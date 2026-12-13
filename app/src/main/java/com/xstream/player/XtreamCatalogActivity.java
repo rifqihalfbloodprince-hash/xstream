@@ -1,0 +1,50 @@
+package com.xstream.player;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.*;
+import android.graphics.Color;
+import android.net.Uri;
+import androidx.media3.common.MediaItem;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.JSONObject;
+
+public class XtreamCatalogActivity extends Activity {
+ private XtreamRepository.Account account;
+ private XtreamRepository repository;
+ private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private final ArrayList<XtreamRepository.Item> items=new ArrayList<>(), all=new ArrayList<>();
+ private LinearLayout root; private Spinner category; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private String kind="LIVE"; private boolean episodes=false;
+ private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+ private TextView label(String s,int z,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);return t;}
+ private Button btn(String s){Button b=new Button(this);b.setText(s);b.setTextColor(-1);b.setTextSize(11);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF392A58));return b;}
+ @Override public void onCreate(Bundle b){super.onCreate(b);String h=getIntent().getStringExtra("server"),u=getIntent().getStringExtra("username"),p=getIntent().getStringExtra("password");if(h==null||u==null||p==null){finish();return;}account=new XtreamRepository.Account(h,u,p,"mkv");repository=new XtreamRepository(account);ui();load("LIVE");}
+ private void ui(){
+  root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xFF090812);
+  LinearLayout bar=new LinearLayout(this);Button back=btn("BACK");back.setOnClickListener(v->finish());bar.addView(back);title=label("XSTREAM",18,-1);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button epg=btn("EPG");epg.setOnClickListener(v->epg());bar.addView(epg);root.addView(bar);
+  LinearLayout tabs=new LinearLayout(this);tab(tabs,"LIVE","LIVE");tab(tabs,"FILM","VOD");tab(tabs,"SERIES","SERIES");root.addView(tabs);
+  category=new Spinner(this);root.addView(category,new LinearLayout.LayoutParams(-1,dp(44)));
+  list=new ListView(this);list.setBackgroundColor(0xFF12101C);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+  video=new PlayerView(this);video.setUseController(true);root.addView(video,new LinearLayout.LayoutParams(-1,dp(205)));
+  status=label("Siap",12,0xFFCEC7DF);root.addView(status);setContentView(root);
+  category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){filter();}});
+  list.setOnItemClickListener((a,v,p,id)->choose(items.get(p)));
+ }
+ private void tab(LinearLayout row,String s,String k){Button b=btn(s);b.setOnClickListener(v->{episodes=false;category.setVisibility(View.VISIBLE);title.setText("XSTREAM");load(k);});row.addView(b,new LinearLayout.LayoutParams(0,dp(44),1));}
+ private void load(String k){kind=k;status.setText("Memuat "+k+"…");worker.execute(()->{try{ArrayList<XtreamRepository.Item> data="LIVE".equals(k)?repository.getLive():"VOD".equals(k)?repository.getVod():repository.getSeries();runOnUiThread(()->{all.clear();all.addAll(data);episodes=false;LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("Semua kategori");for(XtreamRepository.Item i:data)cats.add(i.categoryName);category.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(cats)));status.setText(data.size()+" item");});}catch(Exception e){runOnUiThread(()->status.setText("Gagal: "+msg(e)));}});}
+ private void filter(){if(episodes)return;String c=category.getSelectedItem()==null?"Semua kategori":category.getSelectedItem().toString();items.clear();for(XtreamRepository.Item i:all)if("Semua kategori".equals(c)||c.equals(i.categoryName))items.add(i);ArrayList<String> names=new ArrayList<>();for(XtreamRepository.Item i:items)names.add(i.name+" • "+i.categoryName);list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,names){public View getView(int p,View v,android.view.ViewGroup g){TextView t=(TextView)super.getView(p,v,g);t.setTextColor(0xFFF4F0FF);t.setPadding(dp(12),dp(12),dp(8),dp(12));return t;}});}
+ private void choose(XtreamRepository.Item i){if(i.kind==XtreamRepository.Kind.SERIES){series(i);return;}if(i.kind==XtreamRepository.Kind.VOD){movie(i);return;}play(i.streamUrl,i.name);}
+ private void series(XtreamRepository.Item s){status.setText("Memuat episode…");worker.execute(()->{try{ArrayList<XtreamRepository.Item> data=repository.getSeriesEpisodes(s.id);runOnUiThread(()->{episodes=true;category.setVisibility(View.GONE);title.setText(s.name);items.clear();items.addAll(data);ArrayList<String> names=new ArrayList<>();for(XtreamRepository.Item i:data)names.add(i.categoryName+" • "+i.name);list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,names));list.setOnItemClickListener((a,v,p,id)->play(items.get(p).streamUrl,items.get(p).name));status.setText(data.size()+" episode");});}catch(Exception e){runOnUiThread(()->status.setText("Episode gagal: "+msg(e)));}});}
+ private void movie(XtreamRepository.Item i){worker.execute(()->{try{JSONObject info=repository.getVodInfo(i.id);JSONObject d=info.optJSONObject("movie_data");String ext=d==null?i.extension:d.optString("container_extension",i.extension);String url=account.streamUrl(XtreamRepository.Kind.VOD,i.id,ext);runOnUiThread(()->play(url,i.name));}catch(Exception e){runOnUiThread(()->status.setText("Film gagal: "+msg(e)));}});}
+ private void epg(){if(!"LIVE".equals(kind)){status.setText("EPG hanya untuk Live TV");return;}String[] names=new String[items.size()];for(int i=0;i<items.size();i++)names[i]=items.get(i).name;new AlertDialog.Builder(this).setTitle("Pilih channel").setItems(names,(d,p)->fetchEpg(items.get(p))).setNegativeButton("Tutup",null).show();}
+ private void fetchEpg(XtreamRepository.Item ch){worker.execute(()->{try{ArrayList<XtreamRepository.Program> data=repository.getShortEpg(ch.id,10);runOnUiThread(()->{if(data.isEmpty()){status.setText("EPG kosong");return;}String[] rows=new String[data.size()];for(int i=0;i<data.size();i++)rows[i]=data.get(i).title+"\n"+data.get(i).description;new AlertDialog.Builder(this).setTitle("EPG • "+ch.name).setItems(rows,(d,p)->new AlertDialog.Builder(this).setMessage(data.get(p).description).setPositiveButton("OK",null).show()).setPositiveButton("Tutup",null).show();});}catch(Exception e){runOnUiThread(()->status.setText("EPG gagal: "+msg(e)));}});}
+ private void play(String url,String name){if(url==null||url.isEmpty())return;if(player==null){player=new ExoPlayer.Builder(this).build();video.setPlayer(player);}player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));player.prepare();player.play();status.setText("Memutar • "+name);}
+ private String msg(Exception e){return e.getMessage()==null?"Jaringan bermasalah":e.getMessage();}
+ @Override public void onBackPressed(){if(episodes){episodes=false;category.setVisibility(View.VISIBLE);title.setText("XSTREAM");load("SERIES");}else super.onBackPressed();}
+ @Override protected void onDestroy(){if(player!=null)player.release();worker.shutdownNow();super.onDestroy();}
+}
