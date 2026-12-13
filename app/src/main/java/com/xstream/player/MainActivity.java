@@ -467,12 +467,14 @@ public class MainActivity extends AppCompatActivity {
                 if (loaded.isEmpty()) throw new Exception("Akun terhubung, tetapi daftar live TV kosong.");
                 runOnUiThread(() -> {
                     progress.dismiss();
-                    channels.clear();
-                    channels.addAll(loaded);
-                    currentChannel = -1;
                     playlistName = "Xtream • " + username;
-                    toast("Xtream berhasil: " + loaded.size() + " channel live TV.");
-                    showChannelBrowser();
+                    toast("Xtream berhasil terhubung.");
+                    Intent catalog = new Intent(MainActivity.this, XtreamCatalogActivity.class);
+                    catalog.putExtra("server", server);
+                    catalog.putExtra("username", username);
+                    catalog.putExtra("password", password);
+                    startActivity(catalog);
+                });
                 });
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "Tidak dapat menghubungi server." : e.getMessage();
