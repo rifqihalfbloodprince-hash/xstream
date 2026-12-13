@@ -389,6 +389,31 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showXtreamDialog() {
+        try {
+            ArrayList<XtreamAccountStore.SavedAccount> saved = XtreamAccountStore.load(this);
+            if (saved.isEmpty()) {
+                showAddXtreamAccountDialog();
+                return;
+            }
+            String[] choices = new String[saved.size() + 1];
+            for (int i = 0; i < saved.size(); i++) choices[i] = saved.get(i).label();
+            choices[saved.size()] = "＋ Tambah akun Xtream";
+            new AlertDialog.Builder(this).setTitle("Akun Xtream tersimpan")
+                    .setItems(choices, (dialog, which) -> {
+                        if (which == saved.size()) {
+                            showAddXtreamAccountDialog();
+                        } else {
+                            XtreamAccountStore.SavedAccount account = saved.get(which);
+                            connectXtream(account.server, account.username, account.password);
+                        }
+                    }).setNegativeButton("Tutup", null).show();
+        } catch (Exception e) {
+            toast("Akun tersimpan tidak dapat dibuka: " + e.getMessage());
+            showAddXtreamAccountDialog();
+        }
+    }
+
+    private void showAddXtreamAccountDialog() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -465,6 +490,7 @@ public class MainActivity extends AppCompatActivity {
                     loaded.add(new Channel(name, streamUrl, group, logo));
                 }
                 if (loaded.isEmpty()) throw new Exception("Akun terhubung, tetapi daftar live TV kosong.");
+                XtreamAccountStore.save(MainActivity.this, server, username, password);
                 runOnUiThread(() -> {
                     progress.dismiss();
                     playlistName = "Xtream • " + username;
