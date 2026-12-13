@@ -1,6 +1,7 @@
 package com.xstream.player;
 
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
@@ -20,9 +21,12 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.TrackSelectionDialogBuilder;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -40,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private int currentChannel = -1;
     private String playlistName = "Belum ada playlist";
     private boolean browserOpen = false;
+    private int aspectMode = 0;
 
     private static class Channel {
         final String name, url, group, logo;
@@ -62,18 +67,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void buildPlayerScreen() {
         browserOpen = false;
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF080812);
 
-        LinearLayout videoFrame = new LinearLayout(this);
-        videoFrame.setOrientation(LinearLayout.VERTICAL);
-        videoFrame.setBackgroundColor(0xFF000000);
-
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(12, 6, 12, 6);
-        TextView identity = label("XStream", 0xFFFFFFFF, 18);
+        top.setPadding(landscape ? 8 : 12, landscape ? 2 : 6, 8, landscape ? 2 : 6);
+        TextView identity = label("XStream", 0xFFFFFFFF, landscape ? 16 : 18);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
         Button importButton = makeButton("IMPORT");
@@ -82,22 +84,33 @@ public class MainActivity extends AppCompatActivity {
         Button channelsButton = makeButton("CHANNELS");
         channelsButton.setOnClickListener(v -> showChannelBrowser());
         top.addView(channelsButton);
-        videoFrame.addView(top);
+        root.addView(top);
 
         playerView = new PlayerView(this);
         playerView.setUseController(false);
+        playerView.setResizeMode(aspectMode == 0 ? AspectRatioFrameLayout.RESIZE_MODE_FIT
+                : aspectMode == 1 ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                : AspectRatioFrameLayout.RESIZE_MODE_FILL);
+        playerView.setBackgroundColor(0xFF000000);
         if (player != null) playerView.setPlayer(player);
-        videoFrame.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        status = label(currentChannel >= 0 && currentChannel < channels.size()
+                ? channels.get(currentChannel).name : "Belum ada channel diputar",
+                0xFFF1EFF8, 13);
+        status.setSingleLine(true);
+        status.setPadding(12, landscape ? 3 : 8, 12, landscape ? 3 : 8);
+        root.addView(status);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        controls.setPadding(4, 4, 4, 8);
+        controls.setPadding(4, 0, 4, 0);
         Button previous = makeButton("PREV");
-        Button play = makeButton("PLAY");
+        Button play = makeButton(player != null && player.isPlaying() ? "PAUSE" : "PLAY");
         Button next = makeButton("NEXT");
         previous.setOnClickListener(v -> playRelative(-1));
         play.setOnClickListener(v -> {
-            if (player == null) return;
+            if (player == null) { toast("Pilih channel terlebih dahulu."); return; }
             if (player.isPlaying()) { player.pause(); play.setText("PLAY"); }
             else { player.play(); play.setText("PAUSE"); }
         });
@@ -105,25 +118,43 @@ public class MainActivity extends AppCompatActivity {
         controls.addView(previous);
         controls.addView(play);
         controls.addView(next);
-        videoFrame.addView(controls);
-        root.addView(videoFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(controls);
 
-        status = label("LIVE  •  " + playlistName, 0xFFB9B6CC, 13);
-        status.setPadding(14, 10, 14, 10);
-        root.addView(status);
-
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(4, 2, 4, 8);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER);
+        tools.setPadding(4, 0, 4, landscape ? 3 : 7);
         Button audio = makeButton("AUDIO");
-        Button auto = makeButton("AUTO");
+        Button quality = makeButton("QUALITY");
         Button aspect = makeButton("ASPECT");
-        audio.setOnClickListener(v -> toast("Pemilihan audio akan ditambahkan pada tahap kontrol player."));
-        auto.setOnClickListener(v -> toast("Pemilihan kualitas akan ditambahkan pada tahap kontrol player."));
-        aspect.setOnClickListener(v -> toast("Pengaturan rasio layar akan ditambahkan pada tahap kontrol player."));
-        footer.addView(audio); footer.addView(auto); footer.addView(aspect);
-        root.addView(footer);
+        audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
+        quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas video"));
+        aspect.setOnClickListener(v -> {
+            aspectMode = (aspectMode + 1) % 3;
+            if (playerView != null) {
+                int mode = aspectMode == 0 ? AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        : aspectMode == 1 ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        : AspectRatioFrameLayout.RESIZE_MODE_FILL;
+                playerView.setResizeMode(mode);
+            }
+            aspect.setText(aspectMode == 0 ? "FIT" : aspectMode == 1 ? "ZOOM" : "FILL");
+        });
+        tools.addView(audio);
+        tools.addView(quality);
+        tools.addView(aspect);
+        root.addView(tools);
         setContentView(root);
+    }
+
+    private void showTrackSelection(int trackType, String title) {
+        if (player == null) {
+            toast("Putar channel terlebih dahulu.");
+            return;
+        }
+        try {
+            new TrackSelectionDialogBuilder(this, title, player, trackType).build().show();
+        } catch (Exception e) {
+            toast("Pilihan track belum tersedia untuk channel ini.");
+        }
     }
 
     private void showChannelBrowser() {
@@ -290,6 +321,7 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (browserOpen) showChannelBrowser();
+        else buildPlayerScreen();
     }
 
     private void choosePlaylist() {
