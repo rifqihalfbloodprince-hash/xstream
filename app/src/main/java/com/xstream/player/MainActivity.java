@@ -475,7 +475,6 @@ public class MainActivity extends AppCompatActivity {
                     catalog.putExtra("password", password);
                     startActivity(catalog);
                 });
-                });
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "Tidak dapat menghubungi server." : e.getMessage();
                 runOnUiThread(() -> {
