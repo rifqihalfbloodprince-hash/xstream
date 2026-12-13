@@ -11,6 +11,16 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.BaseAdapter;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ConcurrentHashMap;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.text.Editable;
@@ -45,6 +55,8 @@ public class MainActivity extends AppCompatActivity {
     private String playlistName = "Belum ada playlist";
     private boolean browserOpen = false;
     private int aspectMode = 0;
+    private final ExecutorService logoExecutor = Executors.newFixedThreadPool(3);
+    private final ConcurrentHashMap<String, Bitmap> logoCache = new ConcurrentHashMap<>();
 
     private static class Channel {
         final String name, url, group, logo;
@@ -216,12 +228,57 @@ public class MainActivity extends AppCompatActivity {
         search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8D70D6));
 
         final ArrayList<Integer> visible = new ArrayList<>();
-        final ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<String>()) {
+        final BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return visible.size(); }
+            @Override public Object getItem(int position) { return channels.get(visible.get(position)); }
+            @Override public long getItemId(int position) { return visible.get(position); }
             @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
-                TextView row = (TextView) super.getView(position, convertView, parent);
-                row.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
-                row.setTextSize(14);
-                row.setPadding(16, landscape ? 10 : 14, 12, landscape ? 10 : 14);
+                LinearLayout row;
+                ImageView logo;
+                TextView name;
+                if (convertView instanceof LinearLayout) {
+                    row = (LinearLayout) convertView;
+                    logo = (ImageView) row.getChildAt(0);
+                    name = (TextView) row.getChildAt(1);
+                } else {
+                    row = new LinearLayout(MainActivity.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(12, landscape ? 5 : 8, 10, landscape ? 5 : 8);
+                    logo = new ImageView(MainActivity.this);
+                    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    row.addView(logo, new LinearLayout.LayoutParams(dp(38), dp(38)));
+                    name = new TextView(MainActivity.this);
+                    name.setTextSize(14);
+                    name.setPadding(12, 0, 4, 0);
+                    row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+                }
+                Channel channel = channels.get(visible.get(position));
+                name.setText((visible.get(position) == currentChannel ? "▶  " : "") + channel.name
+                        + (channel.group.isEmpty() ? "" : "   •   " + channel.group));
+                name.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
+                logo.setImageDrawable(null);
+                logo.setBackgroundColor(0xFF29233D);
+                logo.setTag(channel.logo);
+                Bitmap cached = channel.logo.isEmpty() ? null : logoCache.get(channel.logo);
+                if (cached != null) {
+                    logo.setBackground(new BitmapDrawable(getResources(), cached));
+                } else if (!channel.logo.isEmpty()) {
+                    final ImageView target = logo;
+                    final String logoUrl = channel.logo;
+                    logoExecutor.execute(() -> {
+                        Bitmap bitmap = downloadLogo(logoUrl);
+                        if (bitmap != null) {
+                            logoCache.putIfAbsent(logoUrl, bitmap);
+                            Bitmap ready = logoCache.get(logoUrl);
+                            runOnUiThread(() -> {
+                                if (logoUrl.equals(target.getTag())) {
+                                    target.setBackground(new BitmapDrawable(getResources(), ready));
+                                    target.setBackgroundColor(0x00000000);
+                                }
+                            });
+                        }
+                    });
+                }
                 return row;
             }
         };
@@ -406,6 +463,42 @@ public class MainActivity extends AppCompatActivity {
         if (channels.isEmpty()) { toast("Impor playlist terlebih dahulu."); return; }
         int next = currentChannel < 0 ? 0 : (currentChannel + delta + channels.size()) % channels.size();
         playChannel(next);
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private Bitmap downloadLogo(String address) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(7000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "XStream/1.0");
+            connection.connect();
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return null;
+            try (InputStream stream = connection.getInputStream()) {
+                Bitmap bitmap = BitmapFactory.decodeStream(stream);
+                if (bitmap == null) return null;
+                int max = dp(96);
+                int width = bitmap.getWidth(), height = bitmap.getHeight();
+                float scale = Math.min(1f, (float) max / Math.max(width, height));
+                if (scale < 1f) {
+                    Bitmap resized = Bitmap.createScaledBitmap(bitmap,
+                            Math.max(1, (int) (width * scale)),
+                            Math.max(1, (int) (height * scale)), true);
+                    if (resized != bitmap) bitmap.recycle();
+                    return resized;
+                }
+                return bitmap;
+            }
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private TextView label(String text, int color, float size) {
