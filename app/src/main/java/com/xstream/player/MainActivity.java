@@ -1,21 +1,48 @@
 package com.xstream.player;
 
+import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
+    private static final int PICK_PLAYLIST = 4101;
     private ExoPlayer player;
     private PlayerView playerView;
     private TextView status;
+    private LinearLayout root;
+    private final ArrayList<Channel> channels = new ArrayList<>();
+    private int currentChannel = -1;
+    private String playlistName = "Belum ada playlist";
+
+    private static class Channel {
+        final String name, url, group, logo;
+        Channel(String name, String url, String group, String logo) {
+            this.name = name; this.url = url; this.group = group; this.logo = logo;
+        }
+        @Override public String toString() {
+            return (group.isEmpty() ? "" : "[" + group + "]  ") + name;
+        }
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -25,7 +52,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildPlayerScreen() {
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF080812);
 
@@ -35,16 +62,16 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(16, 12, 16, 8);
-        TextView identity = new TextView(this);
-        identity.setText("XStream  •  Live Player");
-        identity.setTextColor(0xFFFFFFFF);
-        identity.setTextSize(16);
+        top.setPadding(12, 6, 12, 6);
+        TextView identity = label("XStream", 0xFFFFFFFF, 18);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button channels = makeButton("CHANNELS");
-        channels.setOnClickListener(v -> toast("Channel browser is not implemented yet."));
-        top.addView(channels);
+        Button importButton = makeButton("IMPORT");
+        importButton.setOnClickListener(v -> choosePlaylist());
+        top.addView(importButton);
+        Button channelsButton = makeButton("CHANNELS");
+        channelsButton.setOnClickListener(v -> showChannelBrowser());
+        top.addView(channelsButton);
         videoFrame.addView(top);
 
         playerView = new PlayerView(this);
@@ -53,49 +80,191 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        controls.setPadding(8, 8, 8, 12);
+        controls.setPadding(4, 4, 4, 8);
         Button previous = makeButton("PREV");
         Button play = makeButton("PLAY");
         Button next = makeButton("NEXT");
-        previous.setOnClickListener(v -> toast("Previous channel will be connected to the channel list."));
+        previous.setOnClickListener(v -> playRelative(-1));
         play.setOnClickListener(v -> {
             if (player == null) return;
             if (player.isPlaying()) { player.pause(); play.setText("PLAY"); }
             else { player.play(); play.setText("PAUSE"); }
         });
-        next.setOnClickListener(v -> toast("Next channel will be connected to the channel list."));
+        next.setOnClickListener(v -> playRelative(1));
         controls.addView(previous);
         controls.addView(play);
         controls.addView(next);
         videoFrame.addView(controls);
         root.addView(videoFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        status = new TextView(this);
-        status.setText("LIVE  •  Belum ada channel dipilih");
-        status.setTextColor(0xFFB9B6CC);
-        status.setPadding(16, 14, 16, 14);
+        status = label("LIVE  •  " + playlistName, 0xFFB9B6CC, 13);
+        status.setPadding(14, 10, 14, 10);
         root.addView(status);
 
         LinearLayout footer = new LinearLayout(this);
         footer.setGravity(Gravity.CENTER);
-        footer.setPadding(8, 4, 8, 12);
+        footer.setPadding(4, 2, 4, 8);
         Button audio = makeButton("AUDIO");
         Button auto = makeButton("AUTO");
         Button aspect = makeButton("ASPECT");
-        audio.setOnClickListener(v -> toast("Audio track selection is not wired yet."));
-        auto.setOnClickListener(v -> toast("Quality selection is not wired yet."));
-        aspect.setOnClickListener(v -> toast("Aspect controls are not wired yet."));
-        footer.addView(audio);
-        footer.addView(auto);
-        footer.addView(aspect);
+        audio.setOnClickListener(v -> toast("Pemilihan audio akan ditambahkan pada tahap kontrol player."));
+        auto.setOnClickListener(v -> toast("Pemilihan kualitas akan ditambahkan pada tahap kontrol player."));
+        aspect.setOnClickListener(v -> toast("Pengaturan rasio layar akan ditambahkan pada tahap kontrol player."));
+        footer.addView(audio); footer.addView(auto); footer.addView(aspect);
         root.addView(footer);
         setContentView(root);
     }
 
-    private Button makeButton(String label) {
+    private void showChannelBrowser() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFF080812);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(12, 10, 12, 10);
+        Button back = makeButton("BACK");
+        back.setOnClickListener(v -> buildPlayerScreen());
+        header.addView(back);
+        TextView title = label("CHANNEL BROWSER", 0xFFFFFFFF, 16);
+        title.setTypeface(null, 1);
+        title.setPadding(12, 0, 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button add = makeButton("＋ PLAYLIST");
+        add.setOnClickListener(v -> choosePlaylist());
+        header.addView(add);
+        page.addView(header);
+
+        TextView source = label(playlistName + "  •  " + channels.size() + " channel", 0xFFB9B6CC, 12);
+        source.setPadding(14, 8, 14, 8);
+        page.addView(source);
+
+        if (channels.isEmpty()) {
+            TextView empty = label("Belum ada channel. Tekan ＋ PLAYLIST untuk mengimpor file M3U/M3U8.", 0xFFE4E0F0, 14);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(24, 24, 24, 24);
+            page.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1f));
+        } else {
+            ArrayList<String> rows = new ArrayList<>();
+            for (int i = 0; i < channels.size(); i++) {
+                Channel c = channels.get(i);
+                rows.add((i == currentChannel ? "▶  " : "") + (i + 1) + ".  " + c.toString());
+            }
+            ListView list = new ListView(this);
+            list.setBackgroundColor(0xFF11101B);
+            list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF302A42));
+            list.setDividerHeight(1);
+            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows) {
+                @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
+                    TextView row = (TextView) super.getView(position, convertView, parent);
+                    row.setTextColor(position == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
+                    row.setTextSize(14);
+                    row.setPadding(16, 14, 12, 14);
+                    return row;
+                }
+            });
+            list.setOnItemClickListener((parent, view, position, id) -> {
+                playChannel(position);
+                buildPlayerScreen();
+            });
+            page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+        setContentView(page);
+    }
+
+    private void choosePlaylist() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "application/octet-stream"});
+        startActivityForResult(intent, PICK_PLAYLIST);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PLAYLIST && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            loadM3u(uri);
+        }
+    }
+
+    private void loadM3u(Uri uri) {
+        ArrayList<Channel> parsed = new ArrayList<>();
+        String pendingName = null, pendingGroup = "", pendingLogo = "";
+        Pattern attr = Pattern.compile("([\\w-]+)=\"([^\"]*)\"");
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty()) continue;
+                if (line.startsWith("#EXTINF")) {
+                    pendingName = line.substring(line.lastIndexOf(',') >= 0 ? line.lastIndexOf(',') + 1 : 0).trim();
+                    pendingGroup = ""; pendingLogo = "";
+                    Matcher matcher = attr.matcher(line);
+                    while (matcher.find()) {
+                        String key = matcher.group(1), value = matcher.group(2);
+                        if ("group-title".equalsIgnoreCase(key)) pendingGroup = value;
+                        if ("tvg-logo".equalsIgnoreCase(key)) pendingLogo = value;
+                    }
+                    if (pendingName.isEmpty()) pendingName = "Channel " + (parsed.size() + 1);
+                } else if (!line.startsWith("#") && pendingName != null) {
+                    parsed.add(new Channel(pendingName, line, pendingGroup, pendingLogo));
+                    pendingName = null; pendingGroup = ""; pendingLogo = "";
+                }
+            }
+            if (parsed.isEmpty()) {
+                toast("Playlist terbaca, tetapi tidak ada entri channel yang valid.");
+                return;
+            }
+            channels.clear();
+            channels.addAll(parsed);
+            currentChannel = -1;
+            playlistName = getDisplayName(uri);
+            toast("Berhasil memuat " + channels.size() + " channel.");
+            showChannelBrowser();
+        } catch (Exception e) {
+            toast("Gagal membaca playlist: " + e.getMessage());
+        }
+    }
+
+    private String getDisplayName(Uri uri) {
+        String name = "Playlist lokal";
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) {}
+        return name;
+    }
+
+    private void playChannel(int index) {
+        if (index < 0 || index >= channels.size()) return;
+        currentChannel = index;
+        Channel c = channels.get(index);
+        playUrl(c.url, c.name);
+    }
+
+    private void playRelative(int delta) {
+        if (channels.isEmpty()) { toast("Impor playlist terlebih dahulu."); return; }
+        int next = currentChannel < 0 ? 0 : (currentChannel + delta + channels.size()) % channels.size();
+        playChannel(next);
+    }
+
+    private TextView label(String text, int color, float size) {
+        TextView view = new TextView(this);
+        view.setText(text); view.setTextColor(color); view.setTextSize(size);
+        return view;
+    }
+
+    private Button makeButton(String text) {
         Button button = new Button(this);
-        button.setText(label);
+        button.setText(text);
         button.setTextColor(0xFFFFFFFF);
+        button.setTextSize(11);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF29233D));
         return button;
     }
@@ -109,11 +278,19 @@ public class MainActivity extends AppCompatActivity {
         player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));
         player.prepare();
         player.play();
-        status.setText("LIVE  •  " + (title == null ? "Streaming" : title));
+        if (status != null) status.setText("LIVE  •  " + (title == null ? "Streaming" : title));
     }
 
     private void toast(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    @Override public void onBackPressed() {
+        if (channels.size() >= 0 && root != null) {
+            buildPlayerScreen();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     @Override protected void onStop() {
