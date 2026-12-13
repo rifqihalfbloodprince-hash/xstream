@@ -397,13 +397,16 @@ public class MainActivity extends AppCompatActivity {
                 showAddXtreamAccountDialog();
                 return;
             }
-            String[] choices = new String[saved.size() + 1];
+            String[] choices = new String[saved.size() + 2];
             for (int i = 0; i < saved.size(); i++) choices[i] = saved.get(i).label();
             choices[saved.size()] = "＋ Tambah akun Xtream";
+            choices[saved.size() + 1] = "Kelola / hapus akun";
             new AlertDialog.Builder(this).setTitle("Akun Xtream tersimpan")
                     .setItems(choices, (dialog, which) -> {
                         if (which == saved.size()) {
                             showAddXtreamAccountDialog();
+                        } else if (which == saved.size() + 1) {
+                            showDeleteXtreamAccountDialog(saved);
                         } else {
                             XtreamAccountStore.SavedAccount account = saved.get(which);
                             connectXtream(account.server, account.username, account.password);
@@ -413,6 +416,31 @@ public class MainActivity extends AppCompatActivity {
             toast("Akun tersimpan tidak dapat dibuka: " + e.getMessage());
             showAddXtreamAccountDialog();
         }
+    }
+
+    private void showDeleteXtreamAccountDialog(ArrayList<XtreamAccountStore.SavedAccount> saved) {
+        if (saved == null || saved.isEmpty()) {
+            toast("Belum ada akun tersimpan.");
+            return;
+        }
+        String[] labels = new String[saved.size()];
+        for (int i = 0; i < saved.size(); i++) labels[i] = saved.get(i).label();
+        new AlertDialog.Builder(this).setTitle("Hapus akun tersimpan")
+                .setItems(labels, (dialog, which) -> {
+                    XtreamAccountStore.SavedAccount selected = saved.get(which);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Hapus akun ini?")
+                            .setMessage(selected.label() + "\\nKredensial terenkripsi akun ini akan dihapus dari perangkat.")
+                            .setNegativeButton("BATAL", null)
+                            .setPositiveButton("HAPUS", (confirm, result) -> {
+                                try {
+                                    XtreamAccountStore.remove(this, selected.server, selected.username);
+                                    toast("Akun tersimpan dihapus.");
+                                } catch (Exception e) {
+                                    toast("Gagal menghapus akun: " + e.getMessage());
+                                }
+                            }).show();
+                }).setNegativeButton("Kembali", null).show();
     }
 
     private void showAddXtreamAccountDialog() {
@@ -492,11 +520,20 @@ public class MainActivity extends AppCompatActivity {
                     loaded.add(new Channel(name, streamUrl, group, logo));
                 }
                 if (loaded.isEmpty()) throw new Exception("Akun terhubung, tetapi daftar live TV kosong.");
-                XtreamAccountStore.save(MainActivity.this, server, username, password);
+                String accountSaveWarning = null;
+                try {
+                    XtreamAccountStore.save(MainActivity.this, server, username, password);
+                } catch (Exception storageError) {
+                    accountSaveWarning = storageError.getMessage() == null
+                            ? "Akun tidak dapat disimpan untuk penggunaan berikutnya."
+                            : "Akun terhubung, tetapi gagal disimpan: " + storageError.getMessage();
+                }
+                final String saveWarning = accountSaveWarning;
                 runOnUiThread(() -> {
                     progress.dismiss();
                     playlistName = "Xtream • " + username;
-                    toast("Xtream berhasil terhubung.");
+                    toast(saveWarning == null ? "Xtream berhasil terhubung."
+                            : "Xtream berhasil terhubung. " + saveWarning);
                     Intent catalog = new Intent(MainActivity.this, XtreamCatalogActivity.class);
                     catalog.putExtra("server", server);
                     catalog.putExtra("username", username);
