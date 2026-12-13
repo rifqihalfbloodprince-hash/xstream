@@ -17,6 +17,7 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.TimeZone;
+import android.util.Base64;
 
 /**
  * Xtream Codes data layer used by the unified XStream catalogue.
@@ -196,10 +197,15 @@ public final class XtreamRepository {
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) continue;
-            result.add(new Program(row.optString("title", "Program"),
-                    row.optString("description", ""),
-                    parseTimestamp(row, "start_timestamp", "start"),
-                    parseTimestamp(row, "stop_timestamp", "end")));
+            String title = decodeEpgText(row.optString("title", "Program"));
+            String description = decodeEpgText(row.optString("description", ""));
+            long start = parseTimestamp(row, "start_timestamp", "start");
+            long end = parseTimestamp(row, "stop_timestamp", "end");
+            // Some providers expose only the alternate timestamp keys.
+            if (start <= 0) start = parseTimestamp(row, "start", "start_time");
+            if (end <= 0) end = parseTimestamp(row, "end", "stop");
+            if (title.trim().isEmpty()) title = "Program";
+            result.add(new Program(title, description, start, end));
         }
         return result;
     }
@@ -271,6 +277,23 @@ public final class XtreamRepository {
         }
     }
 
+    private static String decodeEpgText(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        String raw = value.trim();
+        // Xtream commonly Base64-encodes EPG title and description. Decode only
+        // when the result looks like readable text; otherwise preserve the source.
+        try {
+            String compact = raw.replaceAll("\\s+", "");
+            if (compact.length() >= 8 && compact.matches("[A-Za-z0-9+/]+={0,2}")) {
+                byte[] bytes = Base64.decode(compact, Base64.DEFAULT);
+                String decoded = new String(bytes, StandardCharsets.UTF_8).trim();
+                if (!decoded.isEmpty() && decoded.chars().filter(c -> c >= 32 || c == 9 || c == 10 || c == 13).count()
+                        >= decoded.length() * 0.9) return decoded;
+            }
+        } catch (Exception ignored) { }
+        return raw;
+    }
+
     private static long parseTimestamp(JSONObject row, String numericKey, String textKey) {
         Object value = row.opt(numericKey);
         if (value instanceof Number) return ((Number) value).longValue();
@@ -284,11 +307,21 @@ public final class XtreamRepository {
         // or a formatted date in the start/end text fields.
         try { return Long.parseLong(raw); } catch (NumberFormatException ignored) { }
 
+        // ISO-8601 offsets are common in newer provider responses.
+        try {
+            java.time.Instant instant = java.time.OffsetDateTime.parse(raw).toInstant();
+            return instant.getEpochSecond();
+        } catch (Exception ignored) { }
+        try {
+            return java.time.Instant.parse(raw).getEpochSecond();
+        } catch (Exception ignored) { }
+
         String[] patterns = {
                 "yyyy-MM-dd HH:mm:ss",
                 "yyyy-MM-dd'T'HH:mm:ss",
                 "yyyy-MM-dd'T'HH:mm:ss.SSS",
-                "yyyy-MM-dd:HH-mm"
+                "yyyy-MM-dd:HH-mm",
+                "yyyy-MM-dd"
         };
         for (String pattern : patterns) {
             SimpleDateFormat parser = new SimpleDateFormat(pattern, Locale.US);
