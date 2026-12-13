@@ -9,6 +9,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.text.Editable;
+import android.text.TextWatcher;
+import java.util.LinkedHashSet;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -50,6 +55,8 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(0xFF080812);
         getWindow().setNavigationBarColor(0xFF080812);
         buildPlayerScreen();
+        String saved = getPreferences(MODE_PRIVATE).getString("playlist_uri", null);
+        if (saved != null) loadM3u(Uri.parse(saved), false);
     }
 
     private void buildPlayerScreen() {
@@ -139,8 +146,25 @@ public class MainActivity extends AppCompatActivity {
         page.addView(header);
 
         TextView source = label(playlistName + "  •  " + channels.size() + " channel", 0xFFB9B6CC, 12);
-        source.setPadding(14, 8, 14, 8);
+        source.setPadding(14, 6, 14, 6);
         page.addView(source);
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Cari nama channel...");
+        search.setHintTextColor(0xFF888397);
+        search.setTextColor(0xFFFFFFFF);
+        search.setPadding(14, 4, 14, 4);
+        search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8D70D6));
+        page.addView(search);
+
+        LinkedHashSet<String> groupSet = new LinkedHashSet<>();
+        groupSet.add("Semua kategori");
+        for (Channel ch : channels) if (!ch.group.trim().isEmpty()) groupSet.add(ch.group.trim());
+        ArrayList<String> groups = new ArrayList<>(groupSet);
+        Spinner category = new Spinner(this);
+        category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, groups));
+        page.addView(category);
 
         if (channels.isEmpty()) {
             TextView empty = label("Belum ada channel. Tekan ＋ PLAYLIST untuk mengimpor file M3U/M3U8.", 0xFFE4E0F0, 14);
@@ -148,29 +172,53 @@ public class MainActivity extends AppCompatActivity {
             empty.setPadding(24, 24, 24, 24);
             page.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
-            ArrayList<String> rows = new ArrayList<>();
-            for (int i = 0; i < channels.size(); i++) {
-                Channel c = channels.get(i);
-                rows.add((i == currentChannel ? "▶  " : "") + (i + 1) + ".  " + c.toString());
-            }
             ListView list = new ListView(this);
             list.setBackgroundColor(0xFF11101B);
             list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF302A42));
             list.setDividerHeight(1);
-            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows) {
+            final ArrayList<Integer> visible = new ArrayList<>();
+            final ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<String>()) {
                 @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
                     TextView row = (TextView) super.getView(position, convertView, parent);
-                    row.setTextColor(position == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
+                    row.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
                     row.setTextSize(14);
                     row.setPadding(16, 14, 12, 14);
                     return row;
                 }
+            };
+            list.setAdapter(adapter);
+            Runnable refresh = () -> {
+                visible.clear();
+                adapter.clear();
+                String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                String selected = category.getSelectedItem() == null ? "Semua kategori" : category.getSelectedItem().toString();
+                for (int i = 0; i < channels.size(); i++) {
+                    Channel ch = channels.get(i);
+                    boolean groupMatch = selected.equals("Semua kategori") || ch.group.equalsIgnoreCase(selected);
+                    boolean textMatch = ch.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                            || ch.group.toLowerCase(java.util.Locale.ROOT).contains(query);
+                    if (groupMatch && textMatch) {
+                        visible.add(i);
+                        adapter.add((i == currentChannel ? "▶  " : "") + ch.name + (ch.group.isEmpty() ? "" : "   •   " + ch.group));
+                    }
+                }
+                adapter.notifyDataSetChanged();
+            };
+            search.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+                public void onTextChanged(CharSequence s, int st, int before, int count) { refresh.run(); }
+                public void afterTextChanged(Editable e) {}
+            });
+            category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) { refresh.run(); }
+                public void onNothingSelected(android.widget.AdapterView<?> p) {}
             });
             list.setOnItemClickListener((parent, view, position, id) -> {
-                playChannel(position);
+                playChannel(visible.get(position));
                 buildPlayerScreen();
             });
             page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+            refresh.run();
         }
         setContentView(page);
     }
@@ -190,11 +238,11 @@ public class MainActivity extends AppCompatActivity {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
-            loadM3u(uri);
+            loadM3u(uri, true);
         }
     }
 
-    private void loadM3u(Uri uri) {
+    private void loadM3u(Uri uri, boolean showBrowser) {
         ArrayList<Channel> parsed = new ArrayList<>();
         String pendingName = null, pendingGroup = "", pendingLogo = "";
         Pattern attr = Pattern.compile("([\\w-]+)=\"([^\"]*)\"");
@@ -227,8 +275,9 @@ public class MainActivity extends AppCompatActivity {
             channels.addAll(parsed);
             currentChannel = -1;
             playlistName = getDisplayName(uri);
+            getPreferences(MODE_PRIVATE).edit().putString("playlist_uri", uri.toString()).apply();
             toast("Berhasil memuat " + channels.size() + " channel.");
-            showChannelBrowser();
+            if (showBrowser) showChannelBrowser();
         } catch (Exception e) {
             toast("Gagal membaca playlist: " + e.getMessage());
         }
