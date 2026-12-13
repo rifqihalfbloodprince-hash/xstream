@@ -114,6 +114,16 @@ public final class XtreamAccountStore {
         return true;
     }
 
+    /** Explicit recovery only: clears the encrypted account blob and its Keystore key. */
+    public static synchronized void reset(Context context) throws Exception {
+        boolean stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove(VALUE).commit();
+        if (!stored) throw new Exception("Gagal menghapus data akun tersimpan.");
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS);
+    }
+
     private static SecretKey getKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
