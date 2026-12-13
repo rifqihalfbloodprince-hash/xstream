@@ -33,6 +33,7 @@ public class MainActivity extends AppCompatActivity {
     private final ArrayList<Channel> channels = new ArrayList<>();
     private int currentChannel = -1;
     private String playlistName = "Belum ada playlist";
+    private boolean browserOpen = false;
 
     private static class Channel {
         final String name, url, group, logo;
@@ -52,6 +53,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildPlayerScreen() {
+        browserOpen = false;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF080812);
@@ -76,6 +78,7 @@ public class MainActivity extends AppCompatActivity {
 
         playerView = new PlayerView(this);
         playerView.setUseController(false);
+        if (player != null) playerView.setPlayer(player);
         videoFrame.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout controls = new LinearLayout(this);
@@ -116,6 +119,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showChannelBrowser() {
+        browserOpen = true;
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(0xFF080812);
@@ -286,7 +290,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override public void onBackPressed() {
-        if (channels.size() >= 0 && root != null) {
+        if (browserOpen) {
             buildPlayerScreen();
         } else {
             super.onBackPressed();
