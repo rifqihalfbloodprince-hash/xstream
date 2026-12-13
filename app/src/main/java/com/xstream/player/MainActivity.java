@@ -78,8 +78,7 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(0xFF080812);
         getWindow().setNavigationBarColor(0xFF080812);
         buildPlayerScreen();
-        String saved = getPreferences(MODE_PRIVATE).getString("playlist_uri", null);
-        if (saved != null) loadM3u(Uri.parse(saved), false);
+        migrateAndLoadSavedPlaylist();
     }
 
     private void buildPlayerScreen() {
@@ -95,8 +94,8 @@ public class MainActivity extends AppCompatActivity {
         TextView identity = label("XStream", 0xFFFFFFFF, landscape ? 16 : 18);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button importButton = makeButton("M3U");
-        importButton.setOnClickListener(v -> choosePlaylist());
+        Button importButton = makeButton("PLAYLIST");
+        importButton.setOnClickListener(v -> showPlaylistManager());
         top.addView(importButton);
         Button xtreamButton = makeButton("XTREAM");
         xtreamButton.setOnClickListener(v -> showXtreamDialog());
@@ -198,6 +197,9 @@ public class MainActivity extends AppCompatActivity {
         Button xtream = makeButton("XTREAM");
         xtream.setOnClickListener(v -> showXtreamDialog());
         header.addView(xtream);
+        Button manage = makeButton("PLAYLIST");
+        manage.setOnClickListener(v -> showPlaylistManager());
+        header.addView(manage);
         Button add = makeButton("＋ M3U");
         add.setOnClickListener(v -> choosePlaylist());
         header.addView(add);
@@ -568,8 +570,113 @@ public class MainActivity extends AppCompatActivity {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
+            rememberPlaylist(uri);
             loadM3u(uri, true);
         }
+    }
+
+
+    private JSONArray readSavedPlaylists() {
+        String raw = getPreferences(MODE_PRIVATE).getString("playlists_json", "[]");
+        try { return new JSONArray(raw); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void writeSavedPlaylists(JSONArray entries) {
+        getPreferences(MODE_PRIVATE).edit().putString("playlists_json", entries.toString()).apply();
+    }
+
+    private void rememberPlaylist(Uri uri) {
+        if (uri == null) return;
+        JSONArray old = readSavedPlaylists();
+        JSONArray updated = new JSONArray();
+        boolean found = false;
+        String uriText = uri.toString();
+        String display = getDisplayName(uri);
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject item = old.optJSONObject(i);
+            if (item == null) continue;
+            String savedUri = item.optString("uri", "");
+            if (savedUri.equals(uriText)) {
+                found = true;
+                try { updated.put(new JSONObject().put("uri", uriText).put("name", display)); }
+                catch (Exception ignored) {}
+            } else updated.put(item);
+        }
+        if (!found) {
+            try { updated.put(new JSONObject().put("uri", uriText).put("name", display)); }
+            catch (Exception ignored) {}
+        }
+        writeSavedPlaylists(updated);
+    }
+
+    private void migrateAndLoadSavedPlaylist() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        JSONArray entries = readSavedPlaylists();
+        String legacy = prefs.getString("playlist_uri", null);
+        if (entries.length() == 0 && legacy != null) {
+            try {
+                Uri uri = Uri.parse(legacy);
+                entries.put(new JSONObject().put("uri", legacy).put("name", getDisplayName(uri)));
+                writeSavedPlaylists(entries);
+            } catch (Exception ignored) {}
+        }
+        String active = prefs.getString("active_playlist_uri", legacy);
+        if (active != null) {
+            try { loadM3u(Uri.parse(active), false); }
+            catch (Exception e) { toast("Playlist terakhir tidak dapat dibuka. Pilih playlist lain."); }
+        }
+    }
+
+    private void showPlaylistManager() {
+        JSONArray entries = readSavedPlaylists();
+        ArrayList<String> labels = new ArrayList<>();
+        ArrayList<String> uris = new ArrayList<>();
+        String active = getPreferences(MODE_PRIVATE).getString("active_playlist_uri", "");
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject item = entries.optJSONObject(i);
+            if (item == null) continue;
+            String uri = item.optString("uri", "");
+            if (uri.isEmpty()) continue;
+            String name = item.optString("name", "Playlist lokal");
+            labels.add((uri.equals(active) ? "✓  " : "") + name);
+            uris.add(uri);
+        }
+        String[] actions = new String[labels.size() + 2];
+        for (int i = 0; i < labels.size(); i++) actions[i] = labels.get(i);
+        actions[labels.size()] = "＋ Tambah playlist M3U/M3U8";
+        actions[labels.size() + 1] = "Hapus playlist tersimpan";
+        new AlertDialog.Builder(this).setTitle("Playlist lokal")
+                .setItems(actions, (dialog, which) -> {
+                    if (which < uris.size()) loadM3u(Uri.parse(uris.get(which)), true);
+                    else if (which == uris.size()) choosePlaylist();
+                    else showDeletePlaylistDialog(uris, labels);
+                }).setNegativeButton("Tutup", null).show();
+    }
+
+    private void showDeletePlaylistDialog(ArrayList<String> uris, ArrayList<String> labels) {
+        if (uris.isEmpty()) { toast("Belum ada playlist tersimpan."); return; }
+        new AlertDialog.Builder(this).setTitle("Pilih playlist untuk dihapus")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    String removed = uris.get(which);
+                    JSONArray old = readSavedPlaylists();
+                    JSONArray kept = new JSONArray();
+                    for (int i = 0; i < old.length(); i++) {
+                        JSONObject item = old.optJSONObject(i);
+                        if (item != null && !removed.equals(item.optString("uri", ""))) kept.put(item);
+                    }
+                    writeSavedPlaylists(kept);
+                    String activeUri = getPreferences(MODE_PRIVATE).getString("active_playlist_uri", "");
+                    if (removed.equals(activeUri)) {
+                        getPreferences(MODE_PRIVATE).edit().remove("active_playlist_uri")
+                                .remove("playlist_uri").apply();
+                        channels.clear();
+                        currentChannel = -1;
+                        playlistName = "Belum ada playlist";
+                        if (player != null) { player.stop(); player.clearMediaItems(); }
+                        if (browserOpen) showChannelBrowser(); else buildPlayerScreen();
+                    }
+                    toast("Playlist dihapus dari daftar XStream. File asli tidak diubah.");
+                }).setNegativeButton("Batal", null).show();
     }
 
     private void loadM3u(Uri uri, boolean showBrowser) {
@@ -605,7 +712,9 @@ public class MainActivity extends AppCompatActivity {
             channels.addAll(parsed);
             currentChannel = -1;
             playlistName = getDisplayName(uri);
-            getPreferences(MODE_PRIVATE).edit().putString("playlist_uri", uri.toString()).apply();
+            getPreferences(MODE_PRIVATE).edit().putString("playlist_uri", uri.toString())
+                    .putString("active_playlist_uri", uri.toString()).apply();
+            rememberPlaylist(uri);
             toast("Berhasil memuat " + channels.size() + " channel.");
             if (showBrowser) showChannelBrowser();
         } catch (Exception e) {
