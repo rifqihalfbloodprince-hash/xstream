@@ -1,6 +1,8 @@
 package com.xstream.player;
 
 import android.content.Intent;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -17,6 +19,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +44,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.regex.Matcher;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.HashMap;
 import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
@@ -89,9 +95,12 @@ public class MainActivity extends AppCompatActivity {
         TextView identity = label("XStream", 0xFFFFFFFF, landscape ? 16 : 18);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button importButton = makeButton("IMPORT");
+        Button importButton = makeButton("M3U");
         importButton.setOnClickListener(v -> choosePlaylist());
         top.addView(importButton);
+        Button xtreamButton = makeButton("XTREAM");
+        xtreamButton.setOnClickListener(v -> showXtreamDialog());
+        top.addView(xtreamButton);
         Button channelsButton = makeButton("CHANNELS");
         channelsButton.setOnClickListener(v -> showChannelBrowser());
         top.addView(channelsButton);
@@ -186,7 +195,10 @@ public class MainActivity extends AppCompatActivity {
         title.setTypeface(null, 1);
         title.setPadding(12, 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button add = makeButton("＋ PLAYLIST");
+        Button xtream = makeButton("XTREAM");
+        xtream.setOnClickListener(v -> showXtreamDialog());
+        header.addView(xtream);
+        Button add = makeButton("＋ M3U");
         add.setOnClickListener(v -> choosePlaylist());
         header.addView(add);
         page.addView(header);
@@ -374,6 +386,144 @@ public class MainActivity extends AppCompatActivity {
         super.onConfigurationChanged(newConfig);
         if (browserOpen) showChannelBrowser();
         else buildPlayerScreen();
+    }
+
+    private void showXtreamDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText hostInput = new EditText(this);
+        hostInput.setSingleLine(true);
+        hostInput.setHint("Server URL, contoh: http://server:port");
+        EditText userInput = new EditText(this);
+        userInput.setSingleLine(true);
+        userInput.setHint("Username");
+        EditText passInput = new EditText(this);
+        passInput.setSingleLine(true);
+        passInput.setHint("Password");
+        passInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(hostInput);
+        form.addView(userInput);
+        form.addView(passInput);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Tambah Xtream Codes")
+                .setView(form).setNegativeButton("BATAL", null).setPositiveButton("SAMBUNGKAN", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String host = hostInput.getText().toString().trim();
+            String username = userInput.getText().toString().trim();
+            String password = passInput.getText().toString();
+            if (host.isEmpty() || username.isEmpty() || password.isEmpty()) {
+                toast("Server, username, dan password harus diisi.");
+                return;
+            }
+            dialog.dismiss();
+            connectXtream(host, username, password);
+        }));
+        dialog.show();
+    }
+
+    private void connectXtream(String rawHost, String username, String password) {
+        String host = rawHost.trim();
+        if (!host.matches("(?i)^https?://.*")) host = "http://" + host;
+        while (host.endsWith("/")) host = host.substring(0, host.length() - 1);
+        final String server = host;
+        final ProgressDialog progress = new ProgressDialog(this);
+        progress.setMessage("Menghubungkan dan mengambil daftar channel...");
+        progress.setCancelable(false);
+        progress.show();
+        logoExecutor.execute(() -> {
+            try {
+                String credentials = "username=" + URLEncoder.encode(username, "UTF-8")
+                        + "&password=" + URLEncoder.encode(password, "UTF-8");
+                JSONObject account = requestXtreamJson(server + "/player_api.php?" + credentials);
+                JSONObject userInfo = account.optJSONObject("user_info");
+                if (userInfo == null || userInfo.optInt("auth", 0) != 1) {
+                    throw new Exception("Login ditolak server. Periksa URL dan data akun.");
+                }
+                HashMap<String, String> categoryNames = new HashMap<>();
+                try {
+                    JSONArray categories = requestXtreamArray(server + "/player_api.php?" + credentials + "&action=get_live_categories");
+                    for (int i = 0; i < categories.length(); i++) {
+                        JSONObject category = categories.optJSONObject(i);
+                        if (category != null) categoryNames.put(category.optString("category_id"),
+                                category.optString("category_name", "Live TV"));
+                    }
+                } catch (Exception ignored) {}
+                JSONArray streams = requestXtreamArray(server + "/player_api.php?" + credentials + "&action=get_live_streams");
+                ArrayList<Channel> loaded = new ArrayList<>();
+                for (int i = 0; i < streams.length(); i++) {
+                    JSONObject stream = streams.optJSONObject(i);
+                    if (stream == null) continue;
+                    String id = stream.optString("stream_id", "");
+                    if (id.isEmpty()) continue;
+                    String ext = stream.optString("container_extension", "ts");
+                    if (ext.trim().isEmpty()) ext = "ts";
+                    String name = stream.optString("name", "Channel " + (loaded.size() + 1));
+                    String group = categoryNames.getOrDefault(stream.optString("category_id", ""), "Live TV");
+                    String logo = stream.optString("stream_icon", "");
+                    String streamUrl = server + "/live/" + URLEncoder.encode(username, "UTF-8").replace("+", "%20")
+                            + "/" + URLEncoder.encode(password, "UTF-8").replace("+", "%20") + "/" + id + "." + ext;
+                    loaded.add(new Channel(name, streamUrl, group, logo));
+                }
+                if (loaded.isEmpty()) throw new Exception("Akun terhubung, tetapi daftar live TV kosong.");
+                runOnUiThread(() -> {
+                    progress.dismiss();
+                    channels.clear();
+                    channels.addAll(loaded);
+                    currentChannel = -1;
+                    playlistName = "Xtream • " + username;
+                    toast("Xtream berhasil: " + loaded.size() + " channel live TV.");
+                    showChannelBrowser();
+                });
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Tidak dapat menghubungi server." : e.getMessage();
+                runOnUiThread(() -> {
+                    progress.dismiss();
+                    toast("Xtream gagal: " + message);
+                });
+            }
+        });
+    }
+
+    private JSONObject requestXtreamJson(String address) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(20000);
+            connection.setRequestProperty("User-Agent", "XStream/1.0");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            try (InputStream input = connection.getInputStream();
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"))) {
+                StringBuilder body = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+                return new JSONObject(body.toString());
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private JSONArray requestXtreamArray(String address) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(30000);
+            connection.setRequestProperty("User-Agent", "XStream/1.0");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            try (InputStream input = connection.getInputStream();
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"))) {
+                StringBuilder body = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+                return new JSONArray(body.toString());
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private void choosePlaylist() {
