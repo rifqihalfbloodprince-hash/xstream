@@ -83,9 +83,12 @@ public final class XtreamRepository {
         public final String rating;
         public final String year;
         public final String streamUrl;
+        public final boolean tvArchive;
+        public final int tvArchiveDurationDays;
 
         Item(Kind kind, String id, String name, String categoryId, String categoryName,
-             String icon, String extension, String plot, String rating, String year, String streamUrl) {
+             String icon, String extension, String plot, String rating, String year, String streamUrl,
+             boolean tvArchive, int tvArchiveDurationDays) {
             this.kind = kind;
             this.id = id;
             this.name = name;
@@ -97,6 +100,8 @@ public final class XtreamRepository {
             this.rating = rating;
             this.year = year;
             this.streamUrl = streamUrl;
+            this.tvArchive = tvArchive;
+            this.tvArchiveDurationDays = Math.max(0, tvArchiveDurationDays);
         }
     }
 
@@ -156,7 +161,7 @@ public final class XtreamRepository {
                     names.containsKey(categoryId) ? names.get(categoryId) : "Series",
                     row.optString("cover", row.optString("cover_big", "")), "",
                     row.optString("plot", ""), row.optString("rating", ""),
-                    row.optString("releaseDate", ""), ""));
+                    row.optString("releaseDate", ""), "", false, 0));
         }
         return result;
     }
@@ -184,7 +189,7 @@ public final class XtreamRepository {
                         episode.optString("info", ""), ext,
                         episode.optString("plot", ""), episode.optString("rating", ""),
                         episode.optString("releasedate", ""),
-                        account.streamUrl(Kind.EPISODE, id, ext)));
+                        account.streamUrl(Kind.EPISODE, id, ext), false, 0));
             }
         }
         return result;
@@ -232,7 +237,10 @@ public final class XtreamRepository {
                             : (kind == Kind.VOD ? "Film" : "Live TV"),
                     row.optString(kind == Kind.VOD ? "stream_icon" : "stream_icon", ""),
                     ext, row.optString("plot", ""), row.optString("rating", ""),
-                    row.optString("year", ""), account.streamUrl(kind, id, ext)));
+                    row.optString("year", ""), account.streamUrl(kind, id, ext),
+                    kind == Kind.LIVE && (row.optInt("tv_archive", 0) == 1
+                            || "true".equalsIgnoreCase(row.optString("tv_archive", ""))),
+                    kind == Kind.LIVE ? Math.max(0, row.optInt("tv_archive_duration", 0)) : 0));
         }
         return result;
     }
