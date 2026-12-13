@@ -1,6 +1,7 @@
 package com.xstream.player;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -127,16 +128,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void showChannelBrowser() {
         browserOpen = true;
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(0xFF080812);
+
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(12, 10, 12, 10);
+        header.setPadding(12, 8, 12, 8);
         Button back = makeButton("BACK");
         back.setOnClickListener(v -> buildPlayerScreen());
         header.addView(back);
-        TextView title = label("CHANNEL BROWSER", 0xFFFFFFFF, 16);
+        TextView title = label("XSTREAM  /  CHANNELS", 0xFFFFFFFF, 16);
         title.setTypeface(null, 1);
         title.setPadding(12, 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -146,81 +150,146 @@ public class MainActivity extends AppCompatActivity {
         page.addView(header);
 
         TextView source = label(playlistName + "  •  " + channels.size() + " channel", 0xFFB9B6CC, 12);
-        source.setPadding(14, 6, 14, 6);
+        source.setPadding(14, 5, 14, 8);
         page.addView(source);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        content.setPadding(8, 0, 8, 8);
+
+        if (channels.isEmpty()) {
+            TextView empty = label("Belum ada channel. Tekan ＋ PLAYLIST untuk mengimpor file M3U/M3U8.", 0xFFE4E0F0, 14);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(24, 24, 24, 24);
+            content.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1f));
+            page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+            setContentView(page);
+            return;
+        }
+
+        LinkedHashSet<String> groupSet = new LinkedHashSet<>();
+        groupSet.add("Semua kategori");
+        for (Channel ch : channels) {
+            if (!ch.group.trim().isEmpty()) groupSet.add(ch.group.trim());
+        }
+        ArrayList<String> groups = new ArrayList<>(groupSet);
+        final String[] selectedGroup = new String[]{"Semua kategori"};
 
         EditText search = new EditText(this);
         search.setSingleLine(true);
         search.setHint("Cari nama channel...");
         search.setHintTextColor(0xFF888397);
         search.setTextColor(0xFFFFFFFF);
+        search.setTextSize(14);
         search.setPadding(14, 4, 14, 4);
         search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8D70D6));
-        page.addView(search);
 
-        LinkedHashSet<String> groupSet = new LinkedHashSet<>();
-        groupSet.add("Semua kategori");
-        for (Channel ch : channels) if (!ch.group.trim().isEmpty()) groupSet.add(ch.group.trim());
-        ArrayList<String> groups = new ArrayList<>(groupSet);
-        Spinner category = new Spinner(this);
-        category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, groups));
-        page.addView(category);
+        final ArrayList<Integer> visible = new ArrayList<>();
+        final ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<String>()) {
+            @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
+                TextView row = (TextView) super.getView(position, convertView, parent);
+                row.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
+                row.setTextSize(14);
+                row.setPadding(16, landscape ? 10 : 14, 12, landscape ? 10 : 14);
+                return row;
+            }
+        };
 
-        if (channels.isEmpty()) {
-            TextView empty = label("Belum ada channel. Tekan ＋ PLAYLIST untuk mengimpor file M3U/M3U8.", 0xFFE4E0F0, 14);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(24, 24, 24, 24);
-            page.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1f));
-        } else {
-            ListView list = new ListView(this);
-            list.setBackgroundColor(0xFF11101B);
-            list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF302A42));
-            list.setDividerHeight(1);
-            final ArrayList<Integer> visible = new ArrayList<>();
-            final ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<String>()) {
+        ListView channelList = new ListView(this);
+        channelList.setBackgroundColor(0xFF11101B);
+        channelList.setDivider(new android.graphics.drawable.ColorDrawable(0xFF302A42));
+        channelList.setDividerHeight(1);
+        channelList.setAdapter(adapter);
+
+        Runnable refresh = () -> {
+            visible.clear();
+            adapter.clear();
+            String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            for (int i = 0; i < channels.size(); i++) {
+                Channel ch = channels.get(i);
+                boolean groupMatch = selectedGroup[0].equals("Semua kategori")
+                        || ch.group.equalsIgnoreCase(selectedGroup[0]);
+                boolean textMatch = ch.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                        || ch.group.toLowerCase(java.util.Locale.ROOT).contains(query);
+                if (groupMatch && textMatch) {
+                    visible.add(i);
+                    adapter.add((i == currentChannel ? "▶  " : "") + ch.name
+                            + (ch.group.isEmpty() ? "" : "   •   " + ch.group));
+                }
+            }
+            adapter.notifyDataSetChanged();
+        };
+
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) { refresh.run(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        channelList.setOnItemClickListener((parent, view, position, id) -> {
+            playChannel(visible.get(position));
+            buildPlayerScreen();
+        });
+
+        if (landscape) {
+            LinearLayout groupPanel = new LinearLayout(this);
+            groupPanel.setOrientation(LinearLayout.VERTICAL);
+            groupPanel.setPadding(0, 0, 8, 0);
+            TextView groupHeading = label("KATEGORI", 0xFFBCA4FF, 12);
+            groupHeading.setTypeface(null, 1);
+            groupHeading.setPadding(10, 8, 8, 10);
+            groupPanel.addView(groupHeading);
+
+            ListView groupList = new ListView(this);
+            groupList.setBackgroundColor(0xFF11101B);
+            groupList.setDivider(new android.graphics.drawable.ColorDrawable(0xFF302A42));
+            groupList.setDividerHeight(1);
+            ArrayAdapter<String> groupAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, groups) {
                 @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
                     TextView row = (TextView) super.getView(position, convertView, parent);
-                    row.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
-                    row.setTextSize(14);
-                    row.setPadding(16, 14, 12, 14);
+                    row.setTextColor(groups.get(position).equals(selectedGroup[0]) ? 0xFFBCA4FF : 0xFFECEAF4);
+                    row.setTextSize(13);
+                    row.setPadding(12, 12, 8, 12);
                     return row;
                 }
             };
-            list.setAdapter(adapter);
-            Runnable refresh = () -> {
-                visible.clear();
-                adapter.clear();
-                String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-                String selected = category.getSelectedItem() == null ? "Semua kategori" : category.getSelectedItem().toString();
-                for (int i = 0; i < channels.size(); i++) {
-                    Channel ch = channels.get(i);
-                    boolean groupMatch = selected.equals("Semua kategori") || ch.group.equalsIgnoreCase(selected);
-                    boolean textMatch = ch.name.toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || ch.group.toLowerCase(java.util.Locale.ROOT).contains(query);
-                    if (groupMatch && textMatch) {
-                        visible.add(i);
-                        adapter.add((i == currentChannel ? "▶  " : "") + ch.name + (ch.group.isEmpty() ? "" : "   •   " + ch.group));
-                    }
-                }
-                adapter.notifyDataSetChanged();
-            };
-            search.addTextChangedListener(new TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
-                public void onTextChanged(CharSequence s, int st, int before, int count) { refresh.run(); }
-                public void afterTextChanged(Editable e) {}
+            groupList.setAdapter(groupAdapter);
+            groupList.setOnItemClickListener((parent, view, position, id) -> {
+                selectedGroup[0] = groups.get(position);
+                groupAdapter.notifyDataSetChanged();
+                refresh.run();
             });
+            groupPanel.addView(groupList, new LinearLayout.LayoutParams(-1, 0, 1f));
+            content.addView(groupPanel, new LinearLayout.LayoutParams(0, -1, 0.28f));
+
+            LinearLayout channelPanel = new LinearLayout(this);
+            channelPanel.setOrientation(LinearLayout.VERTICAL);
+            channelPanel.addView(search, new LinearLayout.LayoutParams(-1, 44));
+            channelPanel.addView(channelList, new LinearLayout.LayoutParams(-1, 0, 1f));
+            content.addView(channelPanel, new LinearLayout.LayoutParams(0, -1, 0.72f));
+        } else {
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.addView(search, new LinearLayout.LayoutParams(-1, 46));
+            Spinner category = new Spinner(this);
+            category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, groups));
             category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-                public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) { refresh.run(); }
+                public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                    selectedGroup[0] = groups.get(pos);
+                    refresh.run();
+                }
                 public void onNothingSelected(android.widget.AdapterView<?> p) {}
             });
-            list.setOnItemClickListener((parent, view, position, id) -> {
-                playChannel(visible.get(position));
-                buildPlayerScreen();
-            });
-            page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
-            refresh.run();
+            content.addView(category, new LinearLayout.LayoutParams(-1, 44));
+            content.addView(channelList, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+
+        page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+        refresh.run();
         setContentView(page);
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (browserOpen) showChannelBrowser();
     }
 
     private void choosePlaylist() {
