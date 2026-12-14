@@ -49,9 +49,22 @@ public class XtreamCatalogActivity extends Activity {
   category=new Spinner(this);category.setBackground(surface(0xFF29213B,0xFF191426));LinearLayout.LayoutParams categoryLp=new LinearLayout.LayoutParams(-1,dp(44));categoryLp.topMargin=dp(7);root.addView(category,categoryLp);
   search=new EditText(this);search.setSingleLine(true);search.setTextColor(0xFFF4F0FF);search.setHintTextColor(0xFF9B93AE);search.setHint("Cari channel, film, atau series…");search.setPadding(dp(14),0,dp(14),0);search.setBackground(surface(0xFF302744,0xFF191426));LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(48));searchLp.topMargin=dp(6);root.addView(search,searchLp);
   search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){filter();}public void afterTextChanged(android.text.Editable e){}});
-  list=new ListView(this);list.setBackgroundColor(0xFF090812);list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF292238));list.setDividerHeight(dp(5));LinearLayout.LayoutParams listLp=new LinearLayout.LayoutParams(-1,0,1);listLp.topMargin=dp(6);root.addView(list,listLp);
-  video=new PlayerView(this);video.setUseController(true);root.addView(video,new LinearLayout.LayoutParams(-1,dp(205)));
-  vlcVideo=new VLCVideoLayout(this);vlcVideo.setBackgroundColor(Color.BLACK);vlcVideo.setVisibility(View.GONE);root.addView(vlcVideo,new LinearLayout.LayoutParams(-1,dp(205)));
+  boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+  LinearLayout content=new LinearLayout(this);content.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+  LinearLayout.LayoutParams contentLp=new LinearLayout.LayoutParams(-1,0,1f);contentLp.topMargin=dp(6);root.addView(content,contentLp);
+  list=new ListView(this);list.setBackgroundColor(0xFF090812);list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF292238));list.setDividerHeight(dp(5));
+  video=new PlayerView(this);video.setUseController(true);
+  vlcVideo=new VLCVideoLayout(this);vlcVideo.setBackgroundColor(Color.BLACK);vlcVideo.setVisibility(View.GONE);
+  android.widget.FrameLayout videoFrame=new android.widget.FrameLayout(this);videoFrame.setBackground(surface(0xFF171321,0xFF08070D));
+  videoFrame.addView(video,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  videoFrame.addView(vlcVideo,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  if(landscape){
+   content.addView(list,new LinearLayout.LayoutParams(0,-1,0.54f));
+   LinearLayout.LayoutParams videoLp=new LinearLayout.LayoutParams(0,-1,0.46f);videoLp.leftMargin=dp(8);content.addView(videoFrame,videoLp);
+  }else{
+   content.addView(list,new LinearLayout.LayoutParams(-1,0,1f));
+   LinearLayout.LayoutParams videoLp=new LinearLayout.LayoutParams(-1,dp(205));videoLp.topMargin=dp(8);content.addView(videoFrame,videoLp);
+  }
   status=label("SIAP",11,0xFFD8C9F4);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(surface(0xFF211A30,0xFF14101F));LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);statusLp.topMargin=dp(6);root.addView(status,statusLp);setContentView(root);
   category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){filter();}});
   list.setOnItemClickListener((a,v,p,id)->choose(items.get(p)));
