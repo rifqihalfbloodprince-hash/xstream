@@ -202,9 +202,27 @@ public final class XtreamRepository {
     }
 
     public ArrayList<Program> getShortEpg(String streamId, int limit) throws Exception {
-        JSONArray rows = getArray(account.apiUrl("get_short_epg") + "&stream_id=" + enc(streamId)
-                + "&limit=" + Math.max(1, Math.min(limit, 20)));
+        int safeLimit = Math.max(1, Math.min(limit, 20));
         ArrayList<Program> result = new ArrayList<>();
+        try {
+            JSONArray rows = getArray(account.apiUrl("get_short_epg") + "&stream_id=" + enc(streamId)
+                    + "&limit=" + safeLimit);
+            result = parsePrograms(rows);
+        } catch (Exception ignored) {
+            // Continue with the provider's alternate EPG endpoint below.
+        }
+        if (!result.isEmpty()) return result;
+
+        JSONObject table = getObject(account.apiUrl("get_simple_data_table")
+                + "&stream_id=" + enc(streamId));
+        JSONArray fallbackRows = table.optJSONArray("epg_listings");
+        if (fallbackRows == null) fallbackRows = table.optJSONArray("data");
+        return parsePrograms(fallbackRows);
+    }
+
+    private ArrayList<Program> parsePrograms(JSONArray rows) {
+        ArrayList<Program> result = new ArrayList<>();
+        if (rows == null) return result;
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) continue;
@@ -212,7 +230,6 @@ public final class XtreamRepository {
             String description = decodeEpgText(row.optString("description", ""));
             long start = parseTimestamp(row, "start_timestamp", "start");
             long end = parseTimestamp(row, "stop_timestamp", "end");
-            // Some providers expose only the alternate timestamp keys.
             if (start <= 0) start = parseTimestamp(row, "start", "start_time");
             if (end <= 0) end = parseTimestamp(row, "end", "stop");
             if (title.trim().isEmpty()) title = "Program";
