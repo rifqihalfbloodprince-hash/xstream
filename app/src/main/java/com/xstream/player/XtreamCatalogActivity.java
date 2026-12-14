@@ -7,7 +7,10 @@ import android.view.View;
 import android.widget.*;
 import android.graphics.Color;
 import android.net.Uri;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.TrackSelectionDialogBuilder;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 import java.util.*;
@@ -19,7 +22,7 @@ public class XtreamCatalogActivity extends Activity {
  private XtreamRepository repository;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final ArrayList<XtreamRepository.Item> items=new ArrayList<>(), all=new ArrayList<>();
- private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private String kind="LIVE"; private boolean episodes=false;
+ private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String s,int z,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);return t;}
  private Button btn(String s){Button b=new Button(this);b.setText(s);b.setTextColor(-1);b.setTextSize(11);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF392A58));return b;}
@@ -51,6 +54,21 @@ public class XtreamCatalogActivity extends Activity {
  private String programState(XtreamRepository.Program program){long now=System.currentTimeMillis(),start=timestampMillis(program.startTimestamp),end=timestampMillis(program.endTimestamp);if(start<=now&&end>now)return "SEDANG TAYANG";if(end<=now)return "ARSIP";return "BERIKUTNYA";}
  private void showProgram(XtreamRepository.Item ch,XtreamRepository.Program program){long start=timestampMillis(program.startTimestamp),end=timestampMillis(program.endTimestamp);boolean ended=start>0&&end>start&&end<=System.currentTimeMillis();String schedule=programState(program)+"\\nJadwal: "+timeRange(program.startTimestamp,program.endTimestamp);String description=program.description==null||program.description.trim().isEmpty()?"Informasi program tidak tersedia.":program.description.trim();AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(program.title==null||program.title.trim().isEmpty()?"Program TV":program.title).setMessage(schedule+"\\n\\n"+description).setNegativeButton("Tutup",null);if(ended&&ch.tvArchive)b.setPositiveButton("Putar Catch-up",(d,w)->playCatchup(ch,program));else if(ended)b.setPositiveButton("Arsip tidak tersedia",null);else b.setPositiveButton("OK",null);b.show();}
  private void playCatchup(XtreamRepository.Item ch,XtreamRepository.Program program){worker.execute(()->{try{long start=timestampMillis(program.startTimestamp);long end=timestampMillis(program.endTimestamp);long now=System.currentTimeMillis();if(!ch.tvArchive)throw new Exception("Provider tidak menandai channel ini memiliki arsip.");if(start<=0||end<=start||end>now)throw new Exception("Arsip belum tersedia untuk jadwal ini.");if(ch.tvArchiveDurationDays>0&&start<now-ch.tvArchiveDurationDays*86400000L)throw new Exception("Jadwal sudah melewati batas arsip provider.");int duration=(int)Math.max(1,Math.min(1440,(end-start+59999L)/60000L));String url=account.catchupUrl(ch.id,new Date(start),duration,ch.extension);runOnUiThread(()->play(url,"Catch-up • "+program.title));}catch(Exception e){runOnUiThread(()->status.setText("Catch-up gagal: "+msg(e)));}});}
+ private void showTrackSelection(String heading,int trackType){
+  if(player==null){status.setText("Putar stream terlebih dahulu");return;}
+  try{
+   TrackSelectionDialogBuilder builder=new TrackSelectionDialogBuilder(this,heading,player,trackType);
+   builder.setShowDisableOption(trackType==C.TRACK_TYPE_TEXT);
+   builder.setShowAdaptiveSelections(trackType==C.TRACK_TYPE_VIDEO);
+   builder.build().show();
+  }catch(Exception e){status.setText("Pilihan track tidak tersedia: "+msg(e));}
+ }
+ private void cycleResizeMode(Button button){
+  int[] modes={AspectRatioFrameLayout.RESIZE_MODE_FIT,AspectRatioFrameLayout.RESIZE_MODE_FILL,AspectRatioFrameLayout.RESIZE_MODE_ZOOM,AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT};
+  String[] labels={"FIT","FILL","ZOOM","LEBAR","TINGGI"};
+  int next=0;for(int i=0;i<modes.length;i++)if(modes[i]==resizeMode)next=(i+1)%modes.length;
+  resizeMode=modes[next];video.setResizeMode(resizeMode);button.setText(labels[next]);status.setText("Mode layar: "+labels[next]);
+ }
  private void play(String url,String name){if(url==null||url.isEmpty())return;if(player==null){player=new ExoPlayer.Builder(this).build();video.setPlayer(player);}player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));player.prepare();player.play();status.setText("Memutar • "+name);}
  private String msg(Exception e){return e.getMessage()==null?"Jaringan bermasalah":e.getMessage();}
  @Override public void onBackPressed(){if(episodes){episodes=false;category.setVisibility(View.VISIBLE);search.setVisibility(View.VISIBLE);search.setText("");title.setText("XSTREAM");load("SERIES");}else super.onBackPressed();}
