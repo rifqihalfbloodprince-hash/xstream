@@ -95,8 +95,130 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(0xFF080812);
         getWindow().setNavigationBarColor(0xFF080812);
-        buildPlayerScreen();
+        buildHomeScreen();
         migrateAndLoadSavedPlaylist();
+    }
+
+
+    private android.graphics.drawable.GradientDrawable homeSurface(int a, int b) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{a,b});
+        d.setCornerRadius(dp(20));
+        d.setStroke(dp(1), 0xFF39304F);
+        return d;
+    }
+
+    private void buildHomeScreen() {
+        browserOpen = false;
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(16), dp(18), dp(18));
+        page.setBackgroundColor(0xFF080812);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = label("X", 0xFFBCA4FF, 30);
+        mark.setTypeface(null, 1);
+        header.addView(mark);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(8), 0, 0, 0);
+        TextView name = label("XSTREAM", 0xFFFFFFFF, 20);
+        name.setTypeface(null, 1);
+        brand.addView(name);
+        brand.addView(label("ENTERTAINMENT HUB", 0xFF9C91B5, 9));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button account = makeButton("+ ACCOUNT");
+        account.setOnClickListener(v -> showXtreamDialog());
+        header.addView(account);
+        page.addView(header);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, dp(22), 0, dp(18));
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(20), dp(20), dp(20), dp(20));
+        hero.setBackground(homeSurface(0xFF30234F, 0xFF12101E));
+        TextView eyebrow = label("YOUR ENTERTAINMENT, ONE PLACE", 0xFFC9B8FF, 10);
+        eyebrow.setTypeface(null, 1);
+        hero.addView(eyebrow);
+        TextView headline = label("Apa yang ingin kamu tonton?", 0xFFFFFFFF, 25);
+        headline.setTypeface(null, 1);
+        LinearLayout.LayoutParams h = new LinearLayout.LayoutParams(-1, -2);
+        h.topMargin = dp(10);
+        hero.addView(headline, h);
+        TextView subtitle = label("Live TV, film, dan serial dalam satu aplikasi.", 0xFFB9B2CB, 13);
+        LinearLayout.LayoutParams sub = new LinearLayout.LayoutParams(-1, -2);
+        sub.topMargin = dp(7);
+        hero.addView(subtitle, sub);
+        Button live = makeButton("BUKA LIVE TV  →");
+        live.setTextSize(13);
+        live.setBackground(homeSurface(0xFF8055D9, 0xFF4A35A0));
+        live.setOnClickListener(v -> showChannelBrowser());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+        lp.topMargin = dp(18);
+        hero.addView(live, lp);
+        body.addView(hero);
+
+        TextView heading = label("JELAJAHI", 0xFFFFFFFF, 14);
+        heading.setTypeface(null, 1);
+        LinearLayout.LayoutParams sh = new LinearLayout.LayoutParams(-1, -2);
+        sh.topMargin = dp(24);
+        sh.bottomMargin = dp(12);
+        body.addView(heading, sh);
+        body.addView(homeActionCard("01", "LIVE TV", "Channel, kategori, dan favorit", 0xFF39285F,
+                v -> showChannelBrowser()));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
+        gap.topMargin = dp(10);
+        body.addView(homeActionCard("02", "FILM & SERIES", "Jelajahi katalog Xtream", 0xFF243D61,
+                v -> showXtreamDialog()), gap);
+        LinearLayout.LayoutParams gap2 = new LinearLayout.LayoutParams(-1, -2);
+        gap2.topMargin = dp(10);
+        body.addView(homeActionCard("03", "PLAYLIST & SUMBER", "Kelola playlist M3U / M3U8", 0xFF49304F,
+                v -> showPlaylistManager()), gap2);
+
+        LinearLayout source = new LinearLayout(this);
+        source.setOrientation(LinearLayout.VERTICAL);
+        source.setPadding(dp(16), dp(15), dp(16), dp(15));
+        source.setBackground(homeSurface(0xFF171522, 0xFF11101A));
+        LinearLayout.LayoutParams sourceLp = new LinearLayout.LayoutParams(-1, -2);
+        sourceLp.topMargin = dp(22);
+        body.addView(source, sourceLp);
+        source.addView(label("SUMBER AKTIF", 0xFF9D91B8, 10));
+        source.addView(label(playlistName + "  •  " + channels.size() + " channel", 0xFFFFFFFF, 13));
+        source.addView(label("Kelola sumber  →", 0xFFC4A9FF, 12));
+        source.setOnClickListener(v -> showPlaylistManager());
+
+        scroll.addView(body);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(page);
+    }
+
+    private LinearLayout homeActionCard(String number, String title, String detail, int accent,
+                                        View.OnClickListener action) {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(homeSurface(accent, 0xFF151321));
+        TextView index = label(number, 0xFFD0BFFF, 18);
+        index.setTypeface(null, 1);
+        card.addView(index, new LinearLayout.LayoutParams(dp(42), -2));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        TextView titleView = label(title, 0xFFFFFFFF, 14);
+        titleView.setTypeface(null, 1);
+        text.addView(titleView);
+        TextView detailView = label(detail, 0xFFB7B0C8, 11);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(4);
+        text.addView(detailView, detailLp);
+        card.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(label("›", 0xFFD0BFFF, 28));
+        card.setOnClickListener(action);
+        return card;
     }
 
     private void buildPlayerScreen() {
@@ -232,7 +354,7 @@ public class MainActivity extends AppCompatActivity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(12, 8, 12, 8);
         Button back = makeButton("BACK");
-        back.setOnClickListener(v -> buildPlayerScreen());
+        back.setOnClickListener(v -> buildHomeScreen());
         header.addView(back);
         TextView title = label("XSTREAM  /  CHANNELS", 0xFFFFFFFF, 16);
         title.setTypeface(null, 1);
@@ -892,7 +1014,13 @@ public class MainActivity extends AppCompatActivity {
         button.setText(text);
         button.setTextColor(0xFFFFFFFF);
         button.setTextSize(11);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF29233D));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xFF29233D);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), 0xFF494064);
+        button.setBackground(bg);
+        button.setAllCaps(false);
+        button.setPadding(dp(12), dp(5), dp(12), dp(5));
         return button;
     }
 
@@ -999,7 +1127,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override public void onBackPressed() {
         if (browserOpen) {
-            buildPlayerScreen();
+            buildHomeScreen();
         } else {
             super.onBackPressed();
         }
