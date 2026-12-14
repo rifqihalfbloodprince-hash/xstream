@@ -471,13 +471,19 @@ public class MainActivity extends AppCompatActivity {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 gestureStartY = event.getY();
+                gestureStartX = event.getX();
+                gestureMoved = false;
                 gestureSide = event.getX() < view.getWidth() / 2f ? 0 : 1;
                 gestureStartVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
                 float current = getWindow().getAttributes().screenBrightness;
                 gestureStartBrightness = current < 0f ? 0.5f : current;
                 return true;
             case MotionEvent.ACTION_MOVE:
-                float delta = (gestureStartY - event.getY()) / Math.max(1f, view.getHeight());
+                float moveY = gestureStartY - event.getY();
+                float moveX = gestureStartX - event.getX();
+                if (Math.abs(moveY) > dp(10) || Math.abs(moveX) > dp(10)) gestureMoved = true;
+                if (Math.abs(moveY) <= dp(10)) return true;
+                float delta = moveY / Math.max(1f, view.getHeight());
                 if (gestureSide == 0) {
                     float brightness = Math.max(0.05f, Math.min(1f, gestureStartBrightness + delta));
                     android.view.WindowManager.LayoutParams attrs = getWindow().getAttributes();
@@ -493,10 +499,23 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
+                if (!gestureMoved && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
+                        && playerOverlay != null) {
+                    if (playerOverlay.getVisibility() == View.VISIBLE) {
+                        playerOverlay.setVisibility(View.GONE);
+                    } else {
+                        playerOverlay.setVisibility(View.VISIBLE);
+                        playerUiHandler.removeCallbacksAndMessages(null);
+                        playerUiHandler.postDelayed(() -> {
+                            if (playerOverlay != null) playerOverlay.setVisibility(View.GONE);
+                        }, 3500);
+                    }
+                }
                 gestureHandler.postDelayed(() -> {
                     if (gestureOsd != null) gestureOsd.setVisibility(View.GONE);
                 }, 850);
+                return true;
+            case MotionEvent.ACTION_CANCEL:
                 return true;
             default:
                 return true;
