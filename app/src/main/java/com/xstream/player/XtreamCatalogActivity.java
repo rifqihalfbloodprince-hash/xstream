@@ -59,7 +59,6 @@ public class XtreamCatalogActivity extends Activity {
   try{
    TrackSelectionDialogBuilder builder=new TrackSelectionDialogBuilder(this,heading,player,trackType);
    builder.setShowDisableOption(trackType==C.TRACK_TYPE_TEXT);
-   builder.setShowAdaptiveSelections(trackType==C.TRACK_TYPE_VIDEO);
    builder.build().show();
   }catch(Exception e){status.setText("Pilihan track tidak tersedia: "+msg(e));}
  }
