@@ -352,11 +352,11 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(12, 8, 12, 8);
-        Button back = makeButton("BACK");
+        header.setPadding(dp(16), dp(12), dp(16), dp(10));
+        Button back = makeButton("<");
         back.setOnClickListener(v -> buildHomeScreen());
         header.addView(back);
-        TextView title = label("XSTREAM  /  CHANNELS", 0xFFFFFFFF, 16);
+        TextView title = label("LIVE TV", 0xFFFFFFFF, 19);
         title.setTypeface(null, 1);
         title.setPadding(12, 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -371,8 +371,9 @@ public class MainActivity extends AppCompatActivity {
         header.addView(add);
         page.addView(header);
 
-        TextView source = label(playlistName + "  •  " + channels.size() + " channel", 0xFFB9B6CC, 12);
-        source.setPadding(14, 5, 14, 8);
+        TextView source = label(playlistName + "   /   " + channels.size() + " CHANNELS", 0xFFD2C5F5, 11);
+        source.setPadding(dp(16), dp(9), dp(16), dp(9));
+        source.setBackground(homeSurface(0xFF211B35, 0xFF12101D));
         page.addView(source);
 
         LinearLayout content = new LinearLayout(this);
@@ -403,8 +404,8 @@ public class MainActivity extends AppCompatActivity {
         search.setHintTextColor(0xFF888397);
         search.setTextColor(0xFFFFFFFF);
         search.setTextSize(14);
-        search.setPadding(14, 4, 14, 4);
-        search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8D70D6));
+        search.setPadding(dp(16), dp(4), dp(16), dp(4));
+        search.setBackground(homeSurface(0xFF211B35, 0xFF151321));
 
         final ArrayList<Integer> visible = new ArrayList<>();
         final BaseAdapter adapter = new BaseAdapter() {
@@ -422,12 +423,14 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     row = new LinearLayout(MainActivity.this);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(12, landscape ? 5 : 8, 10, landscape ? 5 : 8);
+                    row.setPadding(dp(12), landscape ? dp(6) : dp(9), dp(10), landscape ? dp(6) : dp(9));
+                    row.setBackground(homeSurface(0xFF211B35, 0xFF12101B));
                     logo = new ImageView(MainActivity.this);
                     logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     row.addView(logo, new LinearLayout.LayoutParams(dp(38), dp(38)));
                     name = new TextView(MainActivity.this);
                     name.setTextSize(14);
+                    name.setTypeface(null, android.graphics.Typeface.BOLD);
                     name.setPadding(12, 0, 4, 0);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                 }
@@ -436,7 +439,7 @@ public class MainActivity extends AppCompatActivity {
                         + (channel.group.isEmpty() ? "" : "   •   " + channel.group));
                 name.setTextColor(visible.get(position) == currentChannel ? 0xFFBCA4FF : 0xFFF1EFF8);
                 logo.setImageDrawable(null);
-                logo.setBackgroundColor(0xFF29233D);
+                logo.setBackground(homeSurface(0xFF393052, 0xFF211B31));
                 logo.setTag(channel.logo);
                 Bitmap cached = channel.logo.isEmpty() ? null : logoCache.get(channel.logo);
                 if (cached != null) {
@@ -496,10 +499,11 @@ public class MainActivity extends AppCompatActivity {
         if (landscape) {
             LinearLayout groupPanel = new LinearLayout(this);
             groupPanel.setOrientation(LinearLayout.VERTICAL);
-            groupPanel.setPadding(0, 0, 8, 0);
+            groupPanel.setPadding(0, 0, dp(10), 0);
+            groupPanel.setBackground(homeSurface(0xFF1B1729, 0xFF100F18));
             TextView groupHeading = label("KATEGORI", 0xFFBCA4FF, 12);
             groupHeading.setTypeface(null, 1);
-            groupHeading.setPadding(10, 8, 8, 10);
+            groupHeading.setPadding(dp(14), dp(12), dp(8), dp(12));
             groupPanel.addView(groupHeading);
 
             ListView groupList = new ListView(this);
@@ -526,12 +530,13 @@ public class MainActivity extends AppCompatActivity {
 
             LinearLayout channelPanel = new LinearLayout(this);
             channelPanel.setOrientation(LinearLayout.VERTICAL);
-            channelPanel.addView(search, new LinearLayout.LayoutParams(-1, 44));
+            channelPanel.setPadding(dp(8), 0, 0, 0);
+            channelPanel.addView(search, new LinearLayout.LayoutParams(-1, dp(48)));
             channelPanel.addView(channelList, new LinearLayout.LayoutParams(-1, 0, 1f));
             content.addView(channelPanel, new LinearLayout.LayoutParams(0, -1, 0.72f));
         } else {
             content.setOrientation(LinearLayout.VERTICAL);
-            content.addView(search, new LinearLayout.LayoutParams(-1, 46));
+            content.addView(search, new LinearLayout.LayoutParams(-1, dp(48)));
             Spinner category = new Spinner(this);
             category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, groups));
             category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
