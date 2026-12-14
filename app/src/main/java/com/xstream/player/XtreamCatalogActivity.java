@@ -144,6 +144,10 @@ public class XtreamCatalogActivity extends Activity {
  private void showProgram(XtreamRepository.Item ch,XtreamRepository.Program program){long start=timestampMillis(program.startTimestamp),end=timestampMillis(program.endTimestamp);boolean ended=start>0&&end>start&&end<=System.currentTimeMillis();String schedule=programState(program)+"\nJadwal: "+timeRange(program.startTimestamp,program.endTimestamp);String description=program.description==null||program.description.trim().isEmpty()?"Informasi program tidak tersedia.":program.description.trim();AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(program.title==null||program.title.trim().isEmpty()?"Program TV":program.title).setMessage(schedule+"\n\n"+description).setNegativeButton("Tutup",null);if(ended&&ch.tvArchive)b.setPositiveButton("Putar Catch-up",(d,w)->playCatchup(ch,program));else if(ended)b.setPositiveButton("Arsip tidak tersedia",null);else b.setPositiveButton("OK",null);b.show();}
  private void playCatchup(XtreamRepository.Item ch,XtreamRepository.Program program){worker.execute(()->{try{long start=timestampMillis(program.startTimestamp);long end=timestampMillis(program.endTimestamp);long now=System.currentTimeMillis();if(!ch.tvArchive)throw new Exception("Provider tidak menandai channel ini memiliki arsip.");if(start<=0||end<=start||end>now)throw new Exception("Arsip belum tersedia untuk jadwal ini.");if(ch.tvArchiveDurationDays>0&&start<now-ch.tvArchiveDurationDays*86400000L)throw new Exception("Jadwal sudah melewati batas arsip provider.");int duration=(int)Math.max(1,Math.min(1440,(end-start+59999L)/60000L));String url=account.catchupUrl(ch.id,new Date(start),duration,ch.extension);runOnUiThread(()->play(url,"Catch-up • "+program.title));}catch(Exception e){runOnUiThread(()->status.setText("Catch-up gagal: "+msg(e)));}});}
  private void showTrackSelection(String heading,int trackType){
+  if(useVlc){
+   status.setText("Pilihan audio/subtitle saat ini tersedia pada engine Media3. Ganti engine untuk mengaturnya.");
+   return;
+  }
   if(player==null){status.setText("Putar stream terlebih dahulu");return;}
   try{
    TrackSelectionDialogBuilder builder=new TrackSelectionDialogBuilder(this,heading,player,trackType);
@@ -152,6 +156,10 @@ public class XtreamCatalogActivity extends Activity {
   }catch(Exception e){status.setText("Pilihan track tidak tersedia: "+msg(e));}
  }
  private void cycleResizeMode(Button button){
+  if(useVlc){
+   status.setText("Pengaturan ukuran layar ini saat ini hanya berlaku pada engine Media3.");
+   return;
+  }
   int[] modes={AspectRatioFrameLayout.RESIZE_MODE_FIT,AspectRatioFrameLayout.RESIZE_MODE_FILL,AspectRatioFrameLayout.RESIZE_MODE_ZOOM,AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT};
   String[] labels={"FIT","FILL","ZOOM","LEBAR","TINGGI"};
   int next=0;for(int i=0;i<modes.length;i++)if(modes[i]==resizeMode)next=(i+1)%modes.length;
