@@ -173,9 +173,14 @@ public final class XtreamRepository {
         JSONObject episodes = info.optJSONObject("episodes");
         ArrayList<Item> result = new ArrayList<>();
         if (episodes == null) return result;
-        Iterator<String> seasons = episodes.keys();
-        while (seasons.hasNext()) {
-            String season = seasons.next();
+        ArrayList<String> seasons = new ArrayList<>();
+        Iterator<String> seasonKeys = episodes.keys();
+        while (seasonKeys.hasNext()) seasons.add(seasonKeys.next());
+        Collections.sort(seasons, (left, right) -> {
+            try { return Integer.compare(Integer.parseInt(left), Integer.parseInt(right)); }
+            catch (NumberFormatException ignored) { return left.compareToIgnoreCase(right); }
+        });
+        for (String season : seasons) {
             JSONArray entries = episodes.optJSONArray(season);
             if (entries == null) continue;
             for (int i = 0; i < entries.length(); i++) {
