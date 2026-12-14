@@ -36,6 +36,16 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.util.VLCVideoLayout;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.TrackSelectionDialogBuilder;
@@ -53,6 +63,14 @@ public class MainActivity extends AppCompatActivity {
     private static final int PICK_PLAYLIST = 4101;
     private ExoPlayer player;
     private PlayerView playerView;
+    private VLCVideoLayout vlcVideo;
+    private LibVLC libVLC;
+    private MediaPlayer vlcPlayer;
+    private Button engineButton;
+    private boolean useVlc = false;
+    private boolean vlcFallbackAttempted = false;
+    private String currentUrl;
+    private String currentTitle;
     private TextView status;
     private LinearLayout root;
     private final ArrayList<Channel> channels = new ArrayList<>();
@@ -113,6 +131,10 @@ public class MainActivity extends AppCompatActivity {
         playerView.setBackgroundColor(0xFF000000);
         if (player != null) playerView.setPlayer(player);
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1f));
+        vlcVideo = new VLCVideoLayout(this);
+        vlcVideo.setBackgroundColor(0xFF000000);
+        vlcVideo.setVisibility(View.GONE);
+        root.addView(vlcVideo, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         status = label(currentChannel >= 0 && currentChannel < channels.size()
                 ? channels.get(currentChannel).name : "Belum ada channel diputar",
@@ -129,9 +151,18 @@ public class MainActivity extends AppCompatActivity {
         Button next = makeButton("NEXT");
         previous.setOnClickListener(v -> playRelative(-1));
         play.setOnClickListener(v -> {
-            if (player == null) { toast("Pilih channel terlebih dahulu."); return; }
-            if (player.isPlaying()) { player.pause(); play.setText("PLAY"); }
-            else { player.play(); play.setText("PAUSE"); }
+            boolean playing = useVlc ? vlcPlayer != null && vlcPlayer.isPlaying()
+                    : player != null && player.isPlaying();
+            if (!playing) {
+                if (useVlc && vlcPlayer != null) vlcPlayer.play();
+                else if (player != null) player.play();
+                else { toast("Pilih channel terlebih dahulu."); return; }
+                play.setText("PAUSE");
+            } else {
+                if (useVlc && vlcPlayer != null) vlcPlayer.pause();
+                else if (player != null) player.pause();
+                play.setText("PLAY");
+            }
         });
         next.setOnClickListener(v -> playRelative(1));
         controls.addView(previous);
@@ -145,6 +176,8 @@ public class MainActivity extends AppCompatActivity {
         Button audio = makeButton("AUDIO");
         Button quality = makeButton("QUALITY");
         Button aspect = makeButton("ASPECT");
+        engineButton = makeButton("MEDIA3");
+        engineButton.setOnClickListener(v -> togglePlaybackEngine());
         audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
         quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas video"));
         aspect.setOnClickListener(v -> {
@@ -160,13 +193,14 @@ public class MainActivity extends AppCompatActivity {
         tools.addView(audio);
         tools.addView(quality);
         tools.addView(aspect);
+        tools.addView(engineButton);
         root.addView(tools);
         setContentView(root);
     }
 
     private void showTrackSelection(int trackType, String title) {
-        if (player == null) {
-            toast("Putar channel terlebih dahulu.");
+        if (useVlc || player == null) {
+            toast(useVlc ? "Pilihan track tersedia saat memakai Media3." : "Putar channel terlebih dahulu.");
             return;
         }
         try {
@@ -852,16 +886,101 @@ public class MainActivity extends AppCompatActivity {
         return button;
     }
 
+    private void togglePlaybackEngine() {
+        useVlc = !useVlc;
+        if (!useVlc) vlcFallbackAttempted = false;
+        if (engineButton != null) engineButton.setText(useVlc ? "VLC" : "MEDIA3");
+        if (currentUrl != null) playUrl(currentUrl, currentTitle);
+        else if (status != null) status.setText(useVlc ? "Engine VLC dipilih" : "Engine Media3 dipilih");
+    }
+
     public void playUrl(String url, String title) {
         if (url == null || url.trim().isEmpty()) return;
-        if (player == null) {
-            player = new ExoPlayer.Builder(this).build();
-            playerView.setPlayer(player);
+        boolean sameStream = url.equals(currentUrl);
+        if (!sameStream) {
+            useVlc = false;
+            vlcFallbackAttempted = false;
+            if (engineButton != null) engineButton.setText("MEDIA3");
         }
-        player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));
-        player.prepare();
-        player.play();
-        if (status != null) status.setText("LIVE  •  " + (title == null ? "Streaming" : title));
+        currentUrl = url;
+        currentTitle = title == null ? "Streaming" : title;
+        if (useVlc) {
+            playWithVlc(url, currentTitle);
+            return;
+        }
+        try {
+            vlcVideo.setVisibility(View.GONE);
+            playerView.setVisibility(View.VISIBLE);
+            if (vlcPlayer != null) vlcPlayer.stop();
+            if (player == null) {
+                DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                        .setUserAgent("Mozilla/5.0 (Linux; Android) XStream/1.0")
+                        .setConnectTimeoutMs(15000)
+                        .setReadTimeoutMs(30000)
+                        .setAllowCrossProtocolRedirects(true);
+                DefaultMediaSourceFactory mediaSources =
+                        new DefaultMediaSourceFactory(this).setDataSourceFactory(http);
+                DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
+                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+                player = new ExoPlayer.Builder(this, renderers)
+                        .setMediaSourceFactory(mediaSources).build();
+                player.addListener(new Player.Listener() {
+                    @Override public void onPlayerError(PlaybackException error) {
+                        runOnUiThread(() -> {
+                            if (!useVlc && !vlcFallbackAttempted && currentUrl != null) {
+                                vlcFallbackAttempted = true;
+                                useVlc = true;
+                                if (engineButton != null) engineButton.setText("VLC AUTO");
+                                if (status != null) status.setText("Media3 gagal; mencoba VLC…");
+                                playWithVlc(currentUrl, currentTitle);
+                            } else if (!useVlc && status != null) {
+                                status.setText("Media3 gagal: " + error.getErrorCodeName());
+                            }
+                        });
+                    }
+                });
+                playerView.setPlayer(player);
+            }
+            String lower = url.toLowerCase(java.util.Locale.ROOT);
+            MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+            if (lower.contains(".m3u8") || lower.contains("format=m3u8"))
+                item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            else if (lower.contains(".mpd") || lower.contains("format=mpd"))
+                item.setMimeType(MimeTypes.APPLICATION_MPD);
+            player.setMediaItem(item.build());
+            player.prepare();
+            player.play();
+            if (status != null) status.setText("LIVE • " + currentTitle);
+        } catch (Exception e) {
+            if (status != null) status.setText("Player gagal: " + e.getMessage());
+        }
+    }
+
+    private void playWithVlc(String url, String title) {
+        try {
+            playerView.setVisibility(View.GONE);
+            vlcVideo.setVisibility(View.VISIBLE);
+            if (player != null) player.pause();
+            if (libVLC == null) {
+                ArrayList<String> options = new ArrayList<>();
+                options.add("--network-caching=1500");
+                options.add("--http-reconnect");
+                options.add("--no-drop-late-frames");
+                libVLC = new LibVLC(this, options);
+            }
+            if (vlcPlayer == null) {
+                vlcPlayer = new MediaPlayer(libVLC);
+                vlcPlayer.attachViews(vlcVideo, null, true, false);
+            }
+            Media media = new Media(libVLC, Uri.parse(url));
+            media.addOption(":network-caching=1500");
+            vlcPlayer.setMedia(media);
+            media.release();
+            vlcPlayer.play();
+            if (status != null) status.setText("LIVE • VLC • " + title);
+        } catch (Exception e) {
+            if (status != null) status.setText("Engine VLC gagal: " + e.getMessage());
+        }
     }
 
     private void toast(String message) {
@@ -879,10 +998,18 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onStop() {
         super.onStop();
         if (player != null) player.pause();
+        if (vlcPlayer != null) vlcPlayer.pause();
     }
 
     @Override protected void onDestroy() {
         if (player != null) { player.release(); player = null; }
+        if (vlcPlayer != null) {
+            vlcPlayer.stop();
+            vlcPlayer.detachViews();
+            vlcPlayer.release();
+            vlcPlayer = null;
+        }
+        if (libVLC != null) { libVLC.release(); libVLC = null; }
         super.onDestroy();
     }
 }
