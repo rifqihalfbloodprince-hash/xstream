@@ -545,14 +545,14 @@ public class MainActivity extends AppCompatActivity {
 
     private Button playerControlButton(String symbol) {
         Button button = makeButton(symbol);
-        button.setTextSize(16);
+        button.setTextSize(13);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(42));
-        button.setMinimumHeight(dp(42));
-        button.setPadding(dp(4), 0, dp(4), 0);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1f);
-        params.setMargins(dp(3), 0, dp(3), 0);
+        button.setMinHeight(dp(34));
+        button.setMinimumHeight(dp(34));
+        button.setPadding(dp(3), 0, dp(3), 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        params.setMargins(dp(2), 0, dp(2), 0);
         button.setLayoutParams(params);
         return button;
     }
@@ -719,8 +719,10 @@ public class MainActivity extends AppCompatActivity {
             public void afterTextChanged(Editable e) {}
         });
         channelList.setOnItemClickListener((parent, view, position, id) -> {
-            playChannel(visible.get(position));
+            int selectedIndex = visible.get(position);
+            currentChannel = selectedIndex;
             buildPlayerScreen();
+            playChannel(selectedIndex);
         });
 
         if (landscape) {
@@ -1281,6 +1283,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
+            if (playerView == null || vlcVideo == null) buildPlayerScreen();
+            if (playerView == null || vlcVideo == null)
+                throw new IllegalStateException("Permukaan video belum siap.");
             vlcVideo.setVisibility(View.GONE);
             playerView.setVisibility(View.VISIBLE);
             if (vlcPlayer != null) vlcPlayer.stop();
@@ -1330,6 +1335,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void playWithVlc(String url, String title) {
         try {
+            if (playerView == null || vlcVideo == null) buildPlayerScreen();
+            if (playerView == null || vlcVideo == null)
+                throw new IllegalStateException("Permukaan VLC belum siap.");
             playerView.setVisibility(View.GONE);
             vlcVideo.setVisibility(View.VISIBLE);
             if (player != null) player.pause();
