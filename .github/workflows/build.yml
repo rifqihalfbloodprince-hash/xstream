@@ -17,6 +17,8 @@ jobs:
           gradle-version: "9.9.4"
       - name: Set up Android SDK and native toolchain
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install FFmpeg build toolchain
         run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0"
       - name: Check out Media3 FFmpeg build scripts
