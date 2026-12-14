@@ -21,6 +21,13 @@ android {
             universalApk false
         }
     }
+    // Compress native shared libraries inside the APK to reduce download size.
+    // Android extracts them during installation; installed native footprint is unchanged.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
