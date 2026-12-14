@@ -81,6 +81,14 @@ public class XtreamCatalogActivity extends Activity {
    content.addView(list,new LinearLayout.LayoutParams(-1,0,1f));
    LinearLayout.LayoutParams videoLp=new LinearLayout.LayoutParams(-1,dp(205));videoLp.topMargin=dp(8);content.addView(videoFrame,videoLp);
   }
+  LinearLayout playerTools=new LinearLayout(this);playerTools.setGravity(android.view.Gravity.CENTER);playerTools.setPadding(0,dp(5),0,0);
+  Button audioTool=btn("AUDIO");audioTool.setOnClickListener(v->showTrackSelection("Pilih audio",C.TRACK_TYPE_AUDIO));
+  Button subtitleTool=btn("SUBTITLE");subtitleTool.setOnClickListener(v->showTrackSelection("Pilih subtitle",C.TRACK_TYPE_TEXT));
+  Button screenTool=btn("FIT");screenTool.setOnClickListener(v->cycleResizeMode(screenTool));
+  playerTools.addView(audioTool,new LinearLayout.LayoutParams(0,dp(42),1));
+  LinearLayout.LayoutParams subtitleLp=new LinearLayout.LayoutParams(0,dp(42),1);subtitleLp.leftMargin=dp(6);playerTools.addView(subtitleTool,subtitleLp);
+  LinearLayout.LayoutParams screenLp=new LinearLayout.LayoutParams(0,dp(42),1);screenLp.leftMargin=dp(6);playerTools.addView(screenTool,screenLp);
+  root.addView(playerTools);
   status=label("SIAP",11,0xFFD8C9F4);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(surface(0xFF211A30,0xFF14101F));LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);statusLp.topMargin=dp(6);root.addView(status,statusLp);setContentView(root);
   category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){filter();}});
   list.setOnItemClickListener((a,v,p,id)->choose(items.get(p)));
