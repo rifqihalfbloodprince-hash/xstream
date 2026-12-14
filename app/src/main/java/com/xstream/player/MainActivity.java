@@ -135,6 +135,16 @@ public class MainActivity extends AppCompatActivity {
         vlcVideo.setBackgroundColor(0xFF000000);
         vlcVideo.setVisibility(View.GONE);
         root.addView(vlcVideo, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // The channel browser replaces the content view. Rebind VLC to the
+        // newly created video surface when returning to the player screen.
+        if (vlcPlayer != null) {
+            try {
+                vlcPlayer.detachViews();
+                vlcPlayer.attachViews(vlcVideo, null, true, false);
+            } catch (Exception e) {
+                if (status != null) status.setText("VLC surface gagal dipasang: " + e.getMessage());
+            }
+        }
 
         status = label(currentChannel >= 0 && currentChannel < channels.size()
                 ? channels.get(currentChannel).name : "Belum ada channel diputar",
