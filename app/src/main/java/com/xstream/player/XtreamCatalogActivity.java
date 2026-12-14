@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.TrackSelectionDialogBuilder;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import org.videolan.libvlc.LibVLC;
@@ -31,7 +32,7 @@ public class XtreamCatalogActivity extends Activity {
  private XtreamRepository repository;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final ArrayList<XtreamRepository.Item> items=new ArrayList<>(), all=new ArrayList<>();
- private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private VLCVideoLayout vlcVideo; private LibVLC libVLC; private MediaPlayer vlcPlayer; private Button engineButton; private boolean useVlc=false; private String currentUrl,currentName; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
+ private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private VLCVideoLayout vlcVideo; private LibVLC libVLC; private MediaPlayer vlcPlayer; private Button engineButton; private boolean useVlc=false,vlcFallbackAttempted=false; private String currentUrl,currentName; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String s,int z,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);return t;}
  private Button btn(String s){Button b=new Button(this);b.setText(s);b.setTextColor(-1);b.setTextSize(11);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF392A58));return b;}
@@ -80,11 +81,14 @@ public class XtreamCatalogActivity extends Activity {
  }
  private void toggleEngine(){
   useVlc=!useVlc;engineButton.setText(useVlc?"VLC":"MEDIA3");
+  if(!useVlc)vlcFallbackAttempted=false;
   if(currentUrl!=null)play(currentUrl,currentName==null?"Stream":currentName);
   else status.setText(useVlc?"Engine alternatif dipilih":"Engine Media3 dipilih");
  }
  private void play(String url,String name){
   if(url==null||url.trim().isEmpty()){status.setText("URL stream kosong");return;}
+  boolean sameStream=url.equals(currentUrl);
+  if(!sameStream){useVlc=false;vlcFallbackAttempted=false;engineButton.setText("MEDIA3");}
   currentUrl=url;currentName=name;
   if(useVlc){playWithVlc(url,name);return;}
   try{
@@ -96,8 +100,17 @@ public class XtreamCatalogActivity extends Activity {
       .setConnectTimeoutMs(15000).setReadTimeoutMs(30000)
       .setAllowCrossProtocolRedirects(true);
     DefaultMediaSourceFactory mediaSources=new DefaultMediaSourceFactory(this).setDataSourceFactory(http);
-    player=new ExoPlayer.Builder(this).setMediaSourceFactory(mediaSources).build();
-    player.addListener(new Player.Listener(){@Override public void onPlayerError(PlaybackException error){runOnUiThread(()->status.setText("Media3 gagal. Tekan tombol VLC untuk mencoba engine alternatif."));}});
+    DefaultRenderersFactory renderers=new DefaultRenderersFactory(this)
+      .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+    player=new ExoPlayer.Builder(this,renderers).setMediaSourceFactory(mediaSources).build();
+    player.addListener(new Player.Listener(){
+     @Override public void onPlayerError(PlaybackException error){runOnUiThread(()->{
+      if(!useVlc&&!vlcFallbackAttempted&&currentUrl!=null){
+       vlcFallbackAttempted=true;useVlc=true;engineButton.setText("VLC AUTO");
+       status.setText("Media3 gagal; mencoba engine VLC…");playWithVlc(currentUrl,currentName==null?"Stream":currentName);
+      }else if(!useVlc){status.setText("Media3 gagal: "+msg(error));}
+     });}
+    });
     video.setPlayer(player);
    }
    Uri uri=Uri.parse(url);
