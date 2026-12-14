@@ -230,14 +230,15 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(landscape ? 8 : 12, landscape ? 2 : 6, 8, landscape ? 2 : 6);
-        TextView identity = label("XStream", 0xFFFFFFFF, landscape ? 16 : 18);
+        top.setPadding(dp(14), landscape ? dp(4) : dp(10), dp(14), landscape ? dp(4) : dp(10));
+        top.setBackground(homeSurface(0xFF211B35, 0xFF100F18));
+        TextView identity = label("XSTREAM  /  PLAYER", 0xFFFFFFFF, landscape ? 14 : 17);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button importButton = makeButton("PLAYLIST");
-        importButton.setOnClickListener(v -> showPlaylistManager());
+        Button importButton = makeButton("HOME");
+        importButton.setOnClickListener(v -> buildHomeScreen());
         top.addView(importButton);
-        Button xtreamButton = makeButton("XTREAM");
+        Button xtreamButton = makeButton("MORE");
         xtreamButton.setOnClickListener(v -> showXtreamDialog());
         top.addView(xtreamButton);
         Button channelsButton = makeButton("CHANNELS");
@@ -272,15 +273,17 @@ public class MainActivity extends AppCompatActivity {
                 ? channels.get(currentChannel).name : "Belum ada channel diputar",
                 0xFFF1EFF8, 13);
         status.setSingleLine(true);
-        status.setPadding(12, landscape ? 3 : 8, 12, landscape ? 3 : 8);
+        status.setPadding(dp(14), landscape ? dp(5) : dp(10), dp(14), landscape ? dp(5) : dp(10));
+        status.setBackground(homeSurface(0xFF211B35, 0xFF12101D));
         root.addView(status);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        controls.setPadding(4, 0, 4, 0);
-        Button previous = makeButton("PREV");
+        controls.setPadding(dp(8), dp(6), dp(8), dp(6));
+        controls.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
+        Button previous = makeButton("<");
         Button play = makeButton(player != null && player.isPlaying() ? "PAUSE" : "PLAY");
-        Button next = makeButton("NEXT");
+        Button next = makeButton(">");
         previous.setOnClickListener(v -> playRelative(-1));
         play.setOnClickListener(v -> {
             boolean playing = useVlc ? vlcPlayer != null && vlcPlayer.isPlaying()
@@ -304,10 +307,11 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER);
-        tools.setPadding(4, 0, 4, landscape ? 3 : 7);
+        tools.setPadding(dp(8), dp(5), dp(8), landscape ? dp(4) : dp(9));
+        tools.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
         Button audio = makeButton("AUDIO");
-        Button quality = makeButton("QUALITY");
-        Button aspect = makeButton("ASPECT");
+        Button quality = makeButton("HD");
+        Button aspect = makeButton("FIT");
         engineButton = makeButton("MEDIA3");
         engineButton.setOnClickListener(v -> togglePlaybackEngine());
         audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
