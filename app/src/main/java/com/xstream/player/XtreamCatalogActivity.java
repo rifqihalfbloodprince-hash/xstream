@@ -222,5 +222,6 @@ public class XtreamCatalogActivity extends Activity {
  }
  private String msg(Exception e){return e.getMessage()==null?"Jaringan bermasalah":e.getMessage();}
  @Override public void onBackPressed(){if(episodes){episodes=false;category.setVisibility(View.VISIBLE);search.setVisibility(View.VISIBLE);search.setText("");title.setText("XSTREAM");load("SERIES");}else super.onBackPressed();}
+ @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(vlcPlayer!=null)vlcPlayer.pause();}
  @Override protected void onDestroy(){if(player!=null)player.release();if(vlcPlayer!=null){vlcPlayer.stop();vlcPlayer.detachViews();vlcPlayer.release();}if(libVLC!=null)libVLC.release();worker.shutdownNow();super.onDestroy();}
 }
