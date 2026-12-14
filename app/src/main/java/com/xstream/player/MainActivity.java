@@ -11,6 +11,10 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -80,6 +84,12 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.FrameLayout playerStage;
     private View channelDrawer;
     private int aspectMode = 0;
+    private TextView gestureOsd;
+    private float gestureStartY;
+    private float gestureStartBrightness;
+    private int gestureStartVolume;
+    private int gestureSide;
+    private final Handler gestureHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService logoExecutor = Executors.newFixedThreadPool(3);
     private final ConcurrentHashMap<String, Bitmap> logoCache = new ConcurrentHashMap<>();
 
@@ -346,11 +356,71 @@ public class MainActivity extends AppCompatActivity {
         bottom.addView(tools);
         overlay.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
 
+        View gestureLayer = new View(this);
+        gestureLayer.setBackgroundColor(0x00000000);
+        gestureLayer.setClickable(true);
+        gestureLayer.setOnTouchListener((view, event) -> handlePlayerGesture(view, event));
+        stage.addView(gestureLayer, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        stage.removeView(overlay);
         stage.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        gestureOsd = label("", 0xFFFFFFFF, 16);
+        gestureOsd.setGravity(Gravity.CENTER);
+        gestureOsd.setPadding(dp(18), dp(12), dp(18), dp(12));
+        gestureOsd.setBackground(homeSurface(0xE52B2540, 0xE5161422));
+        gestureOsd.setVisibility(View.GONE);
+        gestureOsd.setClickable(false);
+        android.widget.FrameLayout.LayoutParams osdParams =
+                new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        stage.addView(gestureOsd, osdParams);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(stage, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
+    }
+
+    private boolean handlePlayerGesture(View view, MotionEvent event) {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                gestureStartY = event.getY();
+                gestureSide = event.getX() < view.getWidth() / 2f ? 0 : 1;
+                gestureStartVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                float current = getWindow().getAttributes().screenBrightness;
+                gestureStartBrightness = current < 0f ? 0.5f : current;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                float delta = (gestureStartY - event.getY()) / Math.max(1f, view.getHeight());
+                if (gestureSide == 0) {
+                    float brightness = Math.max(0.05f, Math.min(1f, gestureStartBrightness + delta));
+                    android.view.WindowManager.LayoutParams attrs = getWindow().getAttributes();
+                    attrs.screenBrightness = brightness;
+                    getWindow().setAttributes(attrs);
+                    showGestureOsd("☼  Kecerahan  " + Math.round(brightness * 100) + "%");
+                } else {
+                    int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                    int volume = Math.max(0, Math.min(max,
+                            gestureStartVolume + Math.round(delta * max)));
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0);
+                    showGestureOsd("♫  Volume  " + Math.round(volume * 100f / Math.max(1, max)) + "%");
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                gestureHandler.postDelayed(() -> {
+                    if (gestureOsd != null) gestureOsd.setVisibility(View.GONE);
+                }, 850);
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void showGestureOsd(String message) {
+        if (gestureOsd == null) return;
+        gestureOsd.setText(message);
+        gestureOsd.setVisibility(View.VISIBLE);
+        gestureHandler.removeCallbacksAndMessages(null);
     }
 
     private void togglePlayerChannelDrawer() {
