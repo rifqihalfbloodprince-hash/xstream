@@ -15,6 +15,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.TrackSelectionDialogBuilder;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.util.VLCVideoLayout;
 import androidx.media3.ui.PlayerView;
 import java.util.*;
 import java.util.concurrent.*;
@@ -25,20 +31,21 @@ public class XtreamCatalogActivity extends Activity {
  private XtreamRepository repository;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final ArrayList<XtreamRepository.Item> items=new ArrayList<>(), all=new ArrayList<>();
- private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
+ private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private VLCVideoLayout vlcVideo; private LibVLC libVLC; private MediaPlayer vlcPlayer; private Button engineButton; private boolean useVlc=false; private String currentUrl,currentName; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String s,int z,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);return t;}
  private Button btn(String s){Button b=new Button(this);b.setText(s);b.setTextColor(-1);b.setTextSize(11);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF392A58));return b;}
  @Override public void onCreate(Bundle b){super.onCreate(b);String h=getIntent().getStringExtra("server"),u=getIntent().getStringExtra("username"),p=getIntent().getStringExtra("password");if(h==null||u==null||p==null){finish();return;}account=new XtreamRepository.Account(h,u,p,"mkv");repository=new XtreamRepository(account);ui();load("LIVE");}
  private void ui(){
   root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xFF090812);
-  LinearLayout bar=new LinearLayout(this);Button back=btn("BACK");back.setOnClickListener(v->finish());bar.addView(back);title=label("XSTREAM",18,-1);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button epg=btn("EPG");epg.setOnClickListener(v->epg());bar.addView(epg);root.addView(bar);
+  LinearLayout bar=new LinearLayout(this);Button back=btn("BACK");back.setOnClickListener(v->finish());bar.addView(back);title=label("XSTREAM",18,-1);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button epg=btn("EPG");epg.setOnClickListener(v->epg());bar.addView(epg);engineButton=btn("MEDIA3");engineButton.setOnClickListener(v->toggleEngine());bar.addView(engineButton);root.addView(bar);
   LinearLayout tabs=new LinearLayout(this);tab(tabs,"LIVE","LIVE");tab(tabs,"FILM","VOD");tab(tabs,"SERIES","SERIES");root.addView(tabs);
   category=new Spinner(this);root.addView(category,new LinearLayout.LayoutParams(-1,dp(44)));
   search=new EditText(this);search.setSingleLine(true);search.setTextColor(0xFFF4F0FF);search.setHintTextColor(0xFF9B93AE);search.setHint("Cari channel, film, atau series…");search.setPadding(dp(14),0,dp(14),0);search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8D70C5));root.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
   search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){filter();}public void afterTextChanged(android.text.Editable e){}});
   list=new ListView(this);list.setBackgroundColor(0xFF12101C);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
   video=new PlayerView(this);video.setUseController(true);root.addView(video,new LinearLayout.LayoutParams(-1,dp(205)));
+  vlcVideo=new VLCVideoLayout(this);vlcVideo.setBackgroundColor(Color.BLACK);vlcVideo.setVisibility(View.GONE);root.addView(vlcVideo,new LinearLayout.LayoutParams(-1,dp(205)));
   status=label("Siap",12,0xFFCEC7DF);root.addView(status);setContentView(root);
   category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){filter();}});
   list.setOnItemClickListener((a,v,p,id)->choose(items.get(p)));
@@ -71,9 +78,18 @@ public class XtreamCatalogActivity extends Activity {
   int next=0;for(int i=0;i<modes.length;i++)if(modes[i]==resizeMode)next=(i+1)%modes.length;
   resizeMode=modes[next];video.setResizeMode(resizeMode);button.setText(labels[next]);status.setText("Mode layar: "+labels[next]);
  }
+ private void toggleEngine(){
+  useVlc=!useVlc;engineButton.setText(useVlc?"VLC":"MEDIA3");
+  if(currentUrl!=null)play(currentUrl,currentName==null?"Stream":currentName);
+  else status.setText(useVlc?"Engine alternatif dipilih":"Engine Media3 dipilih");
+ }
  private void play(String url,String name){
   if(url==null||url.trim().isEmpty()){status.setText("URL stream kosong");return;}
+  currentUrl=url;currentName=name;
+  if(useVlc){playWithVlc(url,name);return;}
   try{
+   vlcVideo.setVisibility(View.GONE);video.setVisibility(View.VISIBLE);
+   if(vlcPlayer!=null)vlcPlayer.stop();
    if(player==null){
     DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory()
       .setUserAgent("Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 XStream/1.0")
@@ -81,6 +97,7 @@ public class XtreamCatalogActivity extends Activity {
       .setAllowCrossProtocolRedirects(true);
     DefaultMediaSourceFactory mediaSources=new DefaultMediaSourceFactory(this).setDataSourceFactory(http);
     player=new ExoPlayer.Builder(this).setMediaSourceFactory(mediaSources).build();
+    player.addListener(new Player.Listener(){@Override public void onPlayerError(PlaybackException error){runOnUiThread(()->status.setText("Media3 gagal. Tekan tombol VLC untuk mencoba engine alternatif."));}});
     video.setPlayer(player);
    }
    Uri uri=Uri.parse(url);
@@ -92,7 +109,19 @@ public class XtreamCatalogActivity extends Activity {
    status.setText("Memutar • "+name);
   }catch(Exception e){status.setText("Player gagal: "+msg(e));}
  }
+ private void playWithVlc(String url,String name){
+  try{
+   video.setVisibility(View.GONE);vlcVideo.setVisibility(View.VISIBLE);
+   if(player!=null)player.pause();
+   if(libVLC==null){ArrayList<String> options=new ArrayList<>();options.add("--network-caching=1500");options.add("--http-reconnect");options.add("--no-drop-late-frames");libVLC=new LibVLC(this,options);}
+   if(vlcPlayer==null){vlcPlayer=new MediaPlayer(libVLC);vlcPlayer.attachViews(vlcVideo,null,true,false);}
+   Media media=new Media(libVLC,Uri.parse(url));
+   media.addOption(":network-caching=1500");
+   vlcPlayer.setMedia(media);media.release();vlcPlayer.play();
+   status.setText("Memutar dengan VLC • "+name);
+  }catch(Exception e){status.setText("Engine VLC gagal: "+msg(e));}
+ }
  private String msg(Exception e){return e.getMessage()==null?"Jaringan bermasalah":e.getMessage();}
  @Override public void onBackPressed(){if(episodes){episodes=false;category.setVisibility(View.VISIBLE);search.setVisibility(View.VISIBLE);search.setText("");title.setText("XSTREAM");load("SERIES");}else super.onBackPressed();}
- @Override protected void onDestroy(){if(player!=null)player.release();worker.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(player!=null)player.release();if(vlcPlayer!=null){vlcPlayer.stop();vlcPlayer.detachViews();vlcPlayer.release();}if(libVLC!=null)libVLC.release();worker.shutdownNow();super.onDestroy();}
 }
