@@ -90,6 +90,10 @@ public class MainActivity extends AppCompatActivity {
     private int gestureStartVolume;
     private int gestureSide;
     private final Handler gestureHandler = new Handler(Looper.getMainLooper());
+    private final Handler playerUiHandler = new Handler(Looper.getMainLooper());
+    private View playerOverlay;
+    private float gestureStartX;
+    private boolean gestureMoved;
     private final ExecutorService logoExecutor = Executors.newFixedThreadPool(3);
     private final ConcurrentHashMap<String, Bitmap> logoCache = new ConcurrentHashMap<>();
 
@@ -236,8 +240,8 @@ public class MainActivity extends AppCompatActivity {
     private void buildPlayerScreen() {
         browserOpen = false;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        playerUiHandler.removeCallbacksAndMessages(null);
 
-        // Video surfaces fill the screen; controls sit above them as an overlay.
         android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
         playerStage = stage;
         channelDrawer = null;
@@ -256,7 +260,6 @@ public class MainActivity extends AppCompatActivity {
         vlcVideo.setBackgroundColor(0xFF000000);
         vlcVideo.setVisibility(View.GONE);
         stage.addView(vlcVideo, new android.widget.FrameLayout.LayoutParams(-1, -1));
-
         if (vlcPlayer != null) {
             try {
                 vlcPlayer.detachViews();
@@ -267,41 +270,43 @@ public class MainActivity extends AppCompatActivity {
         }
 
         LinearLayout overlay = new LinearLayout(this);
+        playerOverlay = overlay;
         overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setPadding(dp(10), landscape ? dp(6) : dp(12), dp(10), landscape ? dp(6) : dp(12));
+        overlay.setPadding(dp(8), dp(6), dp(8), dp(6));
         overlay.setClickable(false);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(10), dp(3), dp(6), dp(3));
-        top.setBackground(homeSurface(0xD9211B35, 0xD9100F18));
-        TextView identity = label("XSTREAM  •  LIVE", 0xFFFFFFFF, landscape ? 13 : 16);
+        top.setPadding(dp(8), dp(2), dp(4), dp(2));
+        top.setBackground(homeSurface(0xC91A1728, 0xC90B0A12));
+        String channelName = currentChannel >= 0 && currentChannel < channels.size()
+                ? channels.get(currentChannel).name : "XSTREAM • LIVE";
+        TextView identity = label(channelName, 0xFFFFFFFF, 13);
+        identity.setSingleLine(true);
+        identity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         identity.setTypeface(null, 1);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button home = makeButton("⌂");
-        home.setOnClickListener(v -> buildHomeScreen());
-        top.addView(home);
-        Button more = makeButton("⋯");
-        more.setOnClickListener(v -> showXtreamDialog());
-        top.addView(more);
-        Button channelButton = makeButton("☷");
-        channelButton.setOnClickListener(v -> togglePlayerChannelDrawer());
-        top.addView(channelButton);
+        if (landscape) {
+            Button channelButton = playerControlButton("CHANNEL");
+            channelButton.setOnClickListener(v -> togglePlayerChannelDrawer());
+            top.addView(channelButton);
+        } else {
+            Button home = playerControlButton("⌂");
+            home.setOnClickListener(v -> buildHomeScreen());
+            top.addView(home);
+        }
         overlay.addView(top, new LinearLayout.LayoutParams(-1, -2));
-
         overlay.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(8), dp(7), dp(8), dp(7));
-        bottom.setBackground(homeSurface(0xE51B1729, 0xE5100F18));
+        bottom.setPadding(dp(6), dp(5), dp(6), dp(5));
+        bottom.setBackground(homeSurface(0xD91A1728, 0xD90B0A12));
 
-        status = label(currentChannel >= 0 && currentChannel < channels.size()
-                ? channels.get(currentChannel).name : "Belum ada channel diputar",
-                0xFFF1EFF8, landscape ? 12 : 14);
+        status = label(channelName, 0xFFF1EFF8, 11);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        status.setPadding(dp(8), dp(3), dp(8), dp(7));
+        status.setPadding(dp(6), dp(2), dp(6), dp(4));
         bottom.addView(status);
 
         LinearLayout controls = new LinearLayout(this);
@@ -316,6 +321,7 @@ public class MainActivity extends AppCompatActivity {
             if (!playing) {
                 if (useVlc && vlcPlayer != null) vlcPlayer.play();
                 else if (player != null) player.play();
+                else if (currentChannel >= 0) playChannel(currentChannel);
                 else { toast("Pilih channel terlebih dahulu."); return; }
                 play.setText("Ⅱ");
             } else {
@@ -334,11 +340,11 @@ public class MainActivity extends AppCompatActivity {
         tools.setGravity(Gravity.CENTER);
         Button audio = playerControlButton("♫");
         Button quality = playerControlButton("HD");
-        Button aspect = playerControlButton(aspectMode == 0 ? "FIT" : aspectMode == 1 ? "ZOOM" : "FILL");
+        Button aspect = playerControlButton(aspectMode == 0 ? "AUTO" : aspectMode == 1 ? "ZOOM" : "FILL");
         engineButton = playerControlButton(useVlc ? "VLC" : "M3");
         engineButton.setOnClickListener(v -> togglePlaybackEngine());
         audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
-        quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas video"));
+        quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas"));
         aspect.setOnClickListener(v -> {
             aspectMode = (aspectMode + 1) % 3;
             if (playerView != null) {
@@ -347,7 +353,7 @@ public class MainActivity extends AppCompatActivity {
                         : AspectRatioFrameLayout.RESIZE_MODE_FILL;
                 playerView.setResizeMode(mode);
             }
-            aspect.setText(aspectMode == 0 ? "FIT" : aspectMode == 1 ? "ZOOM" : "FILL");
+            aspect.setText(aspectMode == 0 ? "AUTO" : aspectMode == 1 ? "ZOOM" : "FILL");
         });
         tools.addView(audio);
         tools.addView(quality);
@@ -358,24 +364,105 @@ public class MainActivity extends AppCompatActivity {
 
         View gestureLayer = new View(this);
         gestureLayer.setBackgroundColor(0x00000000);
-        gestureLayer.setClickable(true);
         gestureLayer.setOnTouchListener((view, event) -> handlePlayerGesture(view, event));
         stage.addView(gestureLayer, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        stage.removeView(overlay);
         stage.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
 
-        gestureOsd = label("", 0xFFFFFFFF, 16);
+        gestureOsd = label("", 0xFFFFFFFF, 14);
         gestureOsd.setGravity(Gravity.CENTER);
-        gestureOsd.setPadding(dp(18), dp(12), dp(18), dp(12));
+        gestureOsd.setPadding(dp(14), dp(9), dp(14), dp(9));
         gestureOsd.setBackground(homeSurface(0xE52B2540, 0xE5161422));
         gestureOsd.setVisibility(View.GONE);
         gestureOsd.setClickable(false);
-        android.widget.FrameLayout.LayoutParams osdParams =
-                new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
-        stage.addView(gestureOsd, osdParams);
+        stage.addView(gestureOsd, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.addView(stage, new LinearLayout.LayoutParams(-1, -1));
+        if (landscape) {
+            root.addView(stage, new LinearLayout.LayoutParams(-1, -1));
+            playerUiHandler.postDelayed(() -> {
+                if (playerOverlay != null) playerOverlay.setVisibility(View.GONE);
+            }, 3500);
+        } else {
+            int videoHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.40f);
+            root.addView(stage, new LinearLayout.LayoutParams(-1, Math.max(dp(190), videoHeight)));
+            LinearLayout channelArea = new LinearLayout(this);
+            channelArea.setOrientation(LinearLayout.VERTICAL);
+            channelArea.setPadding(dp(9), dp(6), dp(9), dp(4));
+            channelArea.setBackgroundColor(0xFF090812);
+
+            TextView heading = label("CHANNEL", 0xFFFFFFFF, 12);
+            heading.setTypeface(null, 1);
+            channelArea.addView(heading);
+
+            android.widget.HorizontalScrollView groupScroll = new android.widget.HorizontalScrollView(this);
+            groupScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout groupRow = new LinearLayout(this);
+            groupRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinkedHashSet<String> groupSet = new LinkedHashSet<>();
+            groupSet.add("SEMUA");
+            for (Channel channel : channels) {
+                if (channel.group != null && !channel.group.trim().isEmpty())
+                    groupSet.add(channel.group.trim());
+            }
+            final String[] selectedGroup = {"SEMUA"};
+            ArrayList<Integer> visibleChannels = new ArrayList<>();
+            android.widget.GridView grid = new android.widget.GridView(this);
+            grid.setNumColumns(2);
+            grid.setVerticalSpacing(dp(5));
+            grid.setHorizontalSpacing(dp(5));
+            grid.setStretchMode(android.widget.GridView.STRETCH_COLUMN_WIDTH);
+            ArrayAdapter<String> channelAdapter = new ArrayAdapter<String>(this,
+                    android.R.layout.simple_list_item_1, new ArrayList<String>()) {
+                @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
+                    TextView row = (TextView) super.getView(position, convertView, parent);
+                    row.setTextColor(visibleChannels.get(position) == currentChannel ? 0xFFD5C2FF : 0xFFF3F0FA);
+                    row.setTextSize(12);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(10), dp(8), dp(6), dp(8));
+                    row.setBackground(homeSurface(0xFF211B35, 0xFF12101B));
+                    return row;
+                }
+            };
+            grid.setAdapter(channelAdapter);
+            Runnable filterChannels = () -> {
+                visibleChannels.clear();
+                channelAdapter.clear();
+                for (int i = 0; i < channels.size(); i++) {
+                    Channel channel = channels.get(i);
+                    if ("SEMUA".equals(selectedGroup[0])
+                            || selectedGroup[0].equalsIgnoreCase(channel.group)) {
+                        visibleChannels.add(i);
+                        channelAdapter.add(channel.name);
+                    }
+                }
+                channelAdapter.notifyDataSetChanged();
+            };
+            for (String group : groupSet) {
+                Button chip = playerControlButton(group);
+                chip.setTextSize(10);
+                chip.setOnClickListener(v -> {
+                    selectedGroup[0] = group;
+                    filterChannels.run();
+                    for (int i = 0; i < groupRow.getChildCount(); i++)
+                        groupRow.getChildAt(i).setAlpha(groupRow.getChildAt(i) == chip ? 1f : 0.62f);
+                });
+                groupRow.addView(chip, new LinearLayout.LayoutParams(-2, dp(32)));
+            }
+            groupScroll.addView(groupRow);
+            LinearLayout.LayoutParams groupLp = new LinearLayout.LayoutParams(-1, dp(36));
+            groupLp.topMargin = dp(4);
+            channelArea.addView(groupScroll, groupLp);
+            grid.setOnItemClickListener((parent, view, position, id) -> {
+                int index = visibleChannels.get(position);
+                playChannel(index);
+                if (status != null) status.setText(channels.get(index).name);
+                channelAdapter.notifyDataSetChanged();
+            });
+            channelArea.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+            filterChannels.run();
+            root.addView(channelArea, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
         setContentView(root);
     }
 
