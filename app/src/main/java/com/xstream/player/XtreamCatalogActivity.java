@@ -9,6 +9,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.TrackSelectionDialogBuilder;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -68,7 +71,27 @@ public class XtreamCatalogActivity extends Activity {
   int next=0;for(int i=0;i<modes.length;i++)if(modes[i]==resizeMode)next=(i+1)%modes.length;
   resizeMode=modes[next];video.setResizeMode(resizeMode);button.setText(labels[next]);status.setText("Mode layar: "+labels[next]);
  }
- private void play(String url,String name){if(url==null||url.isEmpty())return;if(player==null){player=new ExoPlayer.Builder(this).build();video.setPlayer(player);}player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));player.prepare();player.play();status.setText("Memutar • "+name);}
+ private void play(String url,String name){
+  if(url==null||url.trim().isEmpty()){status.setText("URL stream kosong");return;}
+  try{
+   if(player==null){
+    DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory()
+      .setUserAgent("Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 XStream/1.0")
+      .setConnectTimeoutMs(15000).setReadTimeoutMs(30000)
+      .setAllowCrossProtocolRedirects(true);
+    DefaultMediaSourceFactory mediaSources=new DefaultMediaSourceFactory(this).setDataSourceFactory(http);
+    player=new ExoPlayer.Builder(this).setMediaSourceFactory(mediaSources).build();
+    video.setPlayer(player);
+   }
+   Uri uri=Uri.parse(url);
+   String lower=url.toLowerCase(Locale.ROOT);
+   MediaItem.Builder item= new MediaItem.Builder().setUri(uri);
+   if(lower.contains(".m3u8")||lower.contains("format=m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);
+   else if(lower.contains(".mpd")||lower.contains("format=mpd"))item.setMimeType(MimeTypes.APPLICATION_MPD);
+   player.setMediaItem(item.build());player.prepare();player.play();
+   status.setText("Memutar • "+name);
+  }catch(Exception e){status.setText("Player gagal: "+msg(e));}
+ }
  private String msg(Exception e){return e.getMessage()==null?"Jaringan bermasalah":e.getMessage();}
  @Override public void onBackPressed(){if(episodes){episodes=false;category.setVisibility(View.VISIBLE);search.setVisibility(View.VISIBLE);search.setText("");title.setText("XSTREAM");load("SERIES");}else super.onBackPressed();}
  @Override protected void onDestroy(){if(player!=null)player.release();worker.shutdownNow();super.onDestroy();}
