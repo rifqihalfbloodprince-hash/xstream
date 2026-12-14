@@ -34,9 +34,9 @@ jobs:
           sed -i 's/^MEDIA3_VERSION=.*/MEDIA3_VERSION=1.6.1/' versions.env
           sed -i 's/^MEDIA3_COMMIT=.*/MEDIA3_COMMIT=1.6.1/' versions.env
           sed -i 's/^DECODERS=.*/DECODERS="ac3 eac3 dca mp3 aac vorbis opus flac alac pcm_mulaw pcm_alaw amrnb amrwb"/' versions.env
-          # Android's bionic libc exposes stderr from API 23; match XStream's minSdk.
-          # iconv is not needed by the audio-only decoder and otherwise leaves unresolved symbols.
-          sed -i "/namespace 'androidx.media3.decoder.ffmpeg'/a\\    defaultConfig { minSdk 23 }" libraries/decoder_ffmpeg/build.gradle
+          # Apply native build fixes at the correct point: Media3 source is fetched inside build.sh.
+          # Set Android minSdk to XStream's API 23 and disable unused iconv in this audio-only build.
+          sed -i '/fetch https:\/\/github.com\/FFmpeg\/FFmpeg.git/a\\sed -i "/namespace '\''androidx.media3.decoder.ffmpeg'\''/a\\    defaultConfig { minSdk 23 }" "\${MEDIA3}/libraries/decoder_ffmpeg/build.gradle"' build.sh
           sed -i '/--disable-vulkan/a\\  --disable-iconv' build.sh
           ./build.sh 1.6.1-xstream
           mkdir -p ../../app/libs
