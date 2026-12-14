@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
+import android.view.MotionEvent;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.*;
 import android.graphics.Color;
 import android.net.Uri;
@@ -32,7 +36,12 @@ public class XtreamCatalogActivity extends Activity {
  private XtreamRepository repository;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final ArrayList<XtreamRepository.Item> items=new ArrayList<>(), all=new ArrayList<>();
- private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private VLCVideoLayout vlcVideo; private LibVLC libVLC; private MediaPlayer vlcPlayer; private Button engineButton; private boolean useVlc=false,vlcFallbackAttempted=false; private String currentUrl,currentName; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT; private String kind="LIVE"; private boolean episodes=false;
+ private LinearLayout root; private Spinner category; private EditText search; private ListView list; private TextView title,status; private PlayerView video; private ExoPlayer player; private VLCVideoLayout vlcVideo; private LibVLC libVLC; private MediaPlayer vlcPlayer; private Button engineButton; private boolean useVlc=false,vlcFallbackAttempted=false; private String currentUrl,currentName; private int resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT;
+ private TextView gestureOsd;
+ private float gestureStartY,gestureStartBrightness;
+ private int gestureStartVolume,gestureSide;
+ private boolean gestureActive;
+ private final Handler gestureHandler=new Handler(Looper.getMainLooper()); private String kind="LIVE"; private boolean episodes=false;
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String s,int z,int c){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);return t;}
  private android.graphics.drawable.GradientDrawable surface(int top,int bottom){
@@ -58,6 +67,13 @@ public class XtreamCatalogActivity extends Activity {
   android.widget.FrameLayout videoFrame=new android.widget.FrameLayout(this);videoFrame.setBackground(surface(0xFF171321,0xFF08070D));
   videoFrame.addView(video,new android.widget.FrameLayout.LayoutParams(-1,-1));
   videoFrame.addView(vlcVideo,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  video.setOnTouchListener((v,event)->handleVideoGesture(v,event));
+  gestureOsd=label("",15,0xFFFFFFFF);gestureOsd.setGravity(android.view.Gravity.CENTER);
+  gestureOsd.setPadding(dp(18),dp(12),dp(18),dp(12));
+  gestureOsd.setBackground(surface(0xE52B2540,0xE5161422));
+  gestureOsd.setVisibility(View.GONE);gestureOsd.setClickable(false);
+  android.widget.FrameLayout.LayoutParams osdLp=new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER);
+  videoFrame.addView(gestureOsd,osdLp);
   if(landscape){
    content.addView(list,new LinearLayout.LayoutParams(0,-1,0.54f));
    LinearLayout.LayoutParams videoLp=new LinearLayout.LayoutParams(0,-1,0.46f);videoLp.leftMargin=dp(8);content.addView(videoFrame,videoLp);
@@ -68,6 +84,42 @@ public class XtreamCatalogActivity extends Activity {
   status=label("SIAP",11,0xFFD8C9F4);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(surface(0xFF211A30,0xFF14101F));LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);statusLp.topMargin=dp(6);root.addView(status,statusLp);setContentView(root);
   category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){filter();}});
   list.setOnItemClickListener((a,v,p,id)->choose(items.get(p)));
+ }
+ private boolean handleVideoGesture(View view,MotionEvent event){
+  AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+  switch(event.getActionMasked()){
+   case MotionEvent.ACTION_DOWN:
+    gestureStartY=event.getY();gestureSide=event.getX()<view.getWidth()/2f?0:1;
+    gestureStartVolume=audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+    float current=getWindow().getAttributes().screenBrightness;
+    gestureStartBrightness=current<0f?0.5f:current;gestureActive=false;
+    return false;
+   case MotionEvent.ACTION_MOVE:
+    float dy=gestureStartY-event.getY();
+    if(!gestureActive&&Math.abs(dy)>dp(12))gestureActive=true;
+    if(!gestureActive)return false;
+    float delta=dy/Math.max(1f,view.getHeight());
+    if(gestureSide==0){
+     float brightness=Math.max(0.05f,Math.min(1f,gestureStartBrightness+delta));
+     android.view.WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.screenBrightness=brightness;getWindow().setAttributes(attrs);
+     showGestureOsd("☼  Kecerahan  "+Math.round(brightness*100)+"%");
+    }else{
+     int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+     int volume=Math.max(0,Math.min(max,gestureStartVolume+Math.round(delta*max)));
+     audio.setStreamVolume(AudioManager.STREAM_MUSIC,volume,0);
+     showGestureOsd("♫  Volume  "+Math.round(volume*100f/Math.max(1,max))+"%");
+    }
+    return true;
+   case MotionEvent.ACTION_UP:
+   case MotionEvent.ACTION_CANCEL:
+    if(gestureActive){gestureHandler.postDelayed(()->{if(gestureOsd!=null)gestureOsd.setVisibility(View.GONE);},850);return true;}
+    return false;
+   default:return gestureActive;
+  }
+ }
+ private void showGestureOsd(String message){
+  if(gestureOsd==null)return;gestureOsd.setText(message);gestureOsd.setVisibility(View.VISIBLE);
+  gestureHandler.removeCallbacksAndMessages(null);
  }
  private void tab(LinearLayout row,String s,String k){Button b=btn(s);b.setOnClickListener(v->{episodes=false;category.setVisibility(View.VISIBLE);search.setVisibility(View.VISIBLE);search.setText("");title.setText("XSTREAM");load(k);});row.addView(b,new LinearLayout.LayoutParams(0,dp(44),1));}
  private void load(String k){kind=k;status.setText("Memuat "+k+"…");worker.execute(()->{try{ArrayList<XtreamRepository.Item> data="LIVE".equals(k)?repository.getLive():"VOD".equals(k)?repository.getVod():repository.getSeries();runOnUiThread(()->{all.clear();all.addAll(data);episodes=false;LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("Semua kategori");for(XtreamRepository.Item i:data)cats.add(i.categoryName);category.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(cats)));status.setText(data.size()+" item");});}catch(Exception e){runOnUiThread(()->status.setText("Gagal: "+msg(e)));}});}
