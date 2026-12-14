@@ -77,6 +77,8 @@ public class MainActivity extends AppCompatActivity {
     private int currentChannel = -1;
     private String playlistName = "Belum ada playlist";
     private boolean browserOpen = false;
+    private android.widget.FrameLayout playerStage;
+    private View channelDrawer;
     private int aspectMode = 0;
     private final ExecutorService logoExecutor = Executors.newFixedThreadPool(3);
     private final ConcurrentHashMap<String, Bitmap> logoCache = new ConcurrentHashMap<>();
@@ -227,6 +229,8 @@ public class MainActivity extends AppCompatActivity {
 
         // Video surfaces fill the screen; controls sit above them as an overlay.
         android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
+        playerStage = stage;
+        channelDrawer = null;
         stage.setBackgroundColor(0xFF000000);
 
         playerView = new PlayerView(this);
@@ -271,7 +275,7 @@ public class MainActivity extends AppCompatActivity {
         more.setOnClickListener(v -> showXtreamDialog());
         top.addView(more);
         Button channelButton = makeButton("☷");
-        channelButton.setOnClickListener(v -> showChannelBrowser());
+        channelButton.setOnClickListener(v -> togglePlayerChannelDrawer());
         top.addView(channelButton);
         overlay.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
@@ -347,6 +351,126 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(stage, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
+    }
+
+    private void togglePlayerChannelDrawer() {
+        if (playerStage == null) return;
+        if (channelDrawer != null) {
+            playerStage.removeView(channelDrawer);
+            channelDrawer = null;
+            return;
+        }
+        if (channels.isEmpty()) {
+            toast("Impor playlist terlebih dahulu.");
+            return;
+        }
+
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        panel.setBackground(homeSurface(0xF21A1728, 0xF20B0A12));
+        panel.setElevation(dp(18));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("DAFTAR CHANNEL", 0xFFFFFFFF, 15);
+        title.setTypeface(null, 1);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button close = makeButton("✕");
+        close.setOnClickListener(v -> {
+            if (playerStage != null && channelDrawer != null) playerStage.removeView(channelDrawer);
+            channelDrawer = null;
+        });
+        heading.addView(close);
+        panel.addView(heading);
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Cari channel...");
+        search.setHintTextColor(0xFFAAA3BC);
+        search.setTextColor(0xFFFFFFFF);
+        search.setTextSize(14);
+        search.setPadding(dp(12), 0, dp(12), 0);
+        search.setBackground(homeSurface(0xFF302844, 0xFF1B1728));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
+        searchParams.topMargin = dp(8);
+        panel.addView(search, searchParams);
+
+        LinkedHashSet<String> groupSet = new LinkedHashSet<>();
+        groupSet.add("Semua kategori");
+        for (Channel channel : channels) if (!channel.group.trim().isEmpty()) groupSet.add(channel.group.trim());
+        ArrayList<String> groups = new ArrayList<>(groupSet);
+        final String[] selected = {"Semua kategori"};
+        Spinner category = new Spinner(this);
+        category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, groups));
+        LinearLayout.LayoutParams categoryParams = new LinearLayout.LayoutParams(-1, dp(42));
+        categoryParams.topMargin = dp(5);
+        panel.addView(category, categoryParams);
+
+        ListView list = new ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF39314B));
+        list.setDividerHeight(1);
+        ArrayList<Integer> visible = new ArrayList<>();
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<>()) {
+            @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
+                TextView row = (TextView) super.getView(position, convertView, parent);
+                int index = visible.get(position);
+                row.setText((index == currentChannel ? "▶  " : "") + channels.get(index).name
+                        + (channels.get(index).group.isEmpty() ? "" : "  •  " + channels.get(index).group));
+                row.setTextColor(index == currentChannel ? 0xFFC7A8FF : 0xFFF3F0FA);
+                row.setTextSize(13);
+                row.setPadding(dp(12), dp(12), dp(8), dp(12));
+                row.setBackgroundColor(index == currentChannel ? 0xFF302448 : 0x00101010);
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        Runnable refresh = () -> {
+            String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            visible.clear();
+            adapter.clear();
+            for (int i = 0; i < channels.size(); i++) {
+                Channel channel = channels.get(i);
+                boolean groupMatch = selected[0].equals("Semua kategori") || channel.group.equalsIgnoreCase(selected[0]);
+                boolean textMatch = channel.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                        || channel.group.toLowerCase(java.util.Locale.ROOT).contains(query);
+                if (groupMatch && textMatch) {
+                    visible.add(i);
+                    adapter.add(channel.name);
+                }
+            }
+            adapter.notifyDataSetChanged();
+        };
+        category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p, View v, int position, long id) {
+                selected[0] = groups.get(position);
+                refresh.run();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p) {}
+        });
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { refresh.run(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            int index = visible.get(position);
+            playChannel(index);
+            if (status != null) status.setText(channels.get(index).name);
+            if (playerStage != null && channelDrawer != null) playerStage.removeView(channelDrawer);
+            channelDrawer = null;
+        });
+        panel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        refresh.run();
+
+        android.widget.FrameLayout.LayoutParams drawerParams = new android.widget.FrameLayout.LayoutParams(
+                landscape ? dp(390) : -1, -1, Gravity.START);
+        if (!landscape) {
+            drawerParams.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
+        }
+        channelDrawer = panel;
+        playerStage.addView(panel, drawerParams);
     }
 
     private Button playerControlButton(String symbol) {
@@ -1164,7 +1288,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override public void onBackPressed() {
-        if (browserOpen) {
+        if (channelDrawer != null && playerStage != null) {
+            playerStage.removeView(channelDrawer);
+            channelDrawer = null;
+        } else if (browserOpen) {
             buildHomeScreen();
         } else {
             super.onBackPressed();
