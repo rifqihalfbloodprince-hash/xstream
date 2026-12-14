@@ -224,27 +224,10 @@ public class MainActivity extends AppCompatActivity {
     private void buildPlayerScreen() {
         browserOpen = false;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF080812);
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(14), landscape ? dp(4) : dp(10), dp(14), landscape ? dp(4) : dp(10));
-        top.setBackground(homeSurface(0xFF211B35, 0xFF100F18));
-        TextView identity = label("XSTREAM  /  PLAYER", 0xFFFFFFFF, landscape ? 14 : 17);
-        identity.setTypeface(null, 1);
-        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button importButton = makeButton("HOME");
-        importButton.setOnClickListener(v -> buildHomeScreen());
-        top.addView(importButton);
-        Button xtreamButton = makeButton("MORE");
-        xtreamButton.setOnClickListener(v -> showXtreamDialog());
-        top.addView(xtreamButton);
-        Button channelsButton = makeButton("CHANNELS");
-        channelsButton.setOnClickListener(v -> showChannelBrowser());
-        top.addView(channelsButton);
-        root.addView(top);
+        // Video surfaces fill the screen; controls sit above them as an overlay.
+        android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
+        stage.setBackgroundColor(0xFF000000);
 
         playerView = new PlayerView(this);
         playerView.setUseController(false);
@@ -253,34 +236,62 @@ public class MainActivity extends AppCompatActivity {
                 : AspectRatioFrameLayout.RESIZE_MODE_FILL);
         playerView.setBackgroundColor(0xFF000000);
         if (player != null) playerView.setPlayer(player);
-        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1f));
+        stage.addView(playerView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
         vlcVideo = new VLCVideoLayout(this);
         vlcVideo.setBackgroundColor(0xFF000000);
         vlcVideo.setVisibility(View.GONE);
-        root.addView(vlcVideo, new LinearLayout.LayoutParams(-1, 0, 1f));
-        // The channel browser replaces the content view. Rebind VLC to the
-        // newly created video surface when returning to the player screen.
+        stage.addView(vlcVideo, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
         if (vlcPlayer != null) {
             try {
                 vlcPlayer.detachViews();
                 vlcPlayer.attachViews(vlcVideo, null, true, false);
             } catch (Exception e) {
-                if (status != null) status.setText("VLC surface gagal dipasang: " + e.getMessage());
+                toast("VLC surface gagal dipasang: " + e.getMessage());
             }
         }
 
+        LinearLayout overlay = new LinearLayout(this);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setPadding(dp(10), landscape ? dp(6) : dp(12), dp(10), landscape ? dp(6) : dp(12));
+        overlay.setClickable(false);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(10), dp(3), dp(6), dp(3));
+        top.setBackground(homeSurface(0xD9211B35, 0xD9100F18));
+        TextView identity = label("XSTREAM  •  LIVE", 0xFFFFFFFF, landscape ? 13 : 16);
+        identity.setTypeface(null, 1);
+        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button home = makeButton("⌂");
+        home.setOnClickListener(v -> buildHomeScreen());
+        top.addView(home);
+        Button more = makeButton("⋯");
+        more.setOnClickListener(v -> showXtreamDialog());
+        top.addView(more);
+        Button channels = makeButton("☷");
+        channels.setOnClickListener(v -> showChannelBrowser());
+        top.addView(channels);
+        overlay.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+        overlay.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(dp(8), dp(7), dp(8), dp(7));
+        bottom.setBackground(homeSurface(0xE51B1729, 0xE5100F18));
+
         status = label(currentChannel >= 0 && currentChannel < channels.size()
                 ? channels.get(currentChannel).name : "Belum ada channel diputar",
-                0xFFF1EFF8, 13);
+                0xFFF1EFF8, landscape ? 12 : 14);
         status.setSingleLine(true);
-        status.setPadding(dp(14), landscape ? dp(5) : dp(10), dp(14), landscape ? dp(5) : dp(10));
-        status.setBackground(homeSurface(0xFF211B35, 0xFF12101D));
-        root.addView(status);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setPadding(dp(8), dp(3), dp(8), dp(7));
+        bottom.addView(status);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        controls.setPadding(dp(8), dp(6), dp(8), dp(6));
-        controls.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
         Button previous = playerControlButton("‹");
         Button play = playerControlButton(player != null && player.isPlaying() ? "Ⅱ" : "▶");
         Button next = playerControlButton("›");
@@ -303,16 +314,14 @@ public class MainActivity extends AppCompatActivity {
         controls.addView(previous);
         controls.addView(play);
         controls.addView(next);
-        root.addView(controls);
+        bottom.addView(controls);
 
         LinearLayout tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER);
-        tools.setPadding(dp(8), dp(5), dp(8), landscape ? dp(4) : dp(9));
-        tools.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
         Button audio = playerControlButton("♫");
         Button quality = playerControlButton("HD");
-        Button aspect = playerControlButton("⛶");
-        engineButton = playerControlButton("M3");
+        Button aspect = playerControlButton(aspectMode == 0 ? "FIT" : aspectMode == 1 ? "ZOOM" : "FILL");
+        engineButton = playerControlButton(useVlc ? "VLC" : "M3");
         engineButton.setOnClickListener(v -> togglePlaybackEngine());
         audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
         quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas video"));
@@ -330,7 +339,13 @@ public class MainActivity extends AppCompatActivity {
         tools.addView(quality);
         tools.addView(aspect);
         tools.addView(engineButton);
-        root.addView(tools);
+        bottom.addView(tools);
+        overlay.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+
+        stage.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(stage, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
 
