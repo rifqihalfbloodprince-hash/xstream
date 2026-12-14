@@ -10,8 +10,17 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
-        // Keep the single sideloadable APK lean: ARMv7 phones are supported.
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    // Produce one APK per CPU architecture. A universal APK would bundle
+    // both large LibVLC native libraries and nearly double the download size.
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk false
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
