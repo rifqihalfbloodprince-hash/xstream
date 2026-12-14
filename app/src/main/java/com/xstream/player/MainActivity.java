@@ -270,9 +270,9 @@ public class MainActivity extends AppCompatActivity {
         Button more = makeButton("⋯");
         more.setOnClickListener(v -> showXtreamDialog());
         top.addView(more);
-        Button channels = makeButton("☷");
-        channels.setOnClickListener(v -> showChannelBrowser());
-        top.addView(channels);
+        Button channelButton = makeButton("☷");
+        channelButton.setOnClickListener(v -> showChannelBrowser());
+        top.addView(channelButton);
         overlay.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         overlay.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
