@@ -1135,7 +1135,7 @@ public class MainActivity extends AppCompatActivity {
     private void loadM3u(Uri uri, boolean showBrowser) {
         ArrayList<Channel> parsed = new ArrayList<>();
         String pendingName = null, pendingGroup = "", pendingLogo = "";
-        Pattern attr = Pattern.compile("([\\w-]+)=\"([^\"]*)\"");
+        Pattern attr = Pattern.compile("([\\w-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,]+))");
         try (InputStream input = getContentResolver().openInputStream(uri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"))) {
             String line;
@@ -1147,7 +1147,9 @@ public class MainActivity extends AppCompatActivity {
                     pendingGroup = ""; pendingLogo = "";
                     Matcher matcher = attr.matcher(line);
                     while (matcher.find()) {
-                        String key = matcher.group(1), value = matcher.group(2);
+                        String key = matcher.group(1);
+                        String value = matcher.group(2) != null ? matcher.group(2)
+                                : matcher.group(3) != null ? matcher.group(3) : matcher.group(4);
                         if ("group-title".equalsIgnoreCase(key)) pendingGroup = value;
                         if ("tvg-logo".equalsIgnoreCase(key)) pendingLogo = value;
                     }
