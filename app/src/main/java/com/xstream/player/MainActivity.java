@@ -281,9 +281,9 @@ public class MainActivity extends AppCompatActivity {
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(dp(8), dp(6), dp(8), dp(6));
         controls.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
-        Button previous = makeButton("<");
-        Button play = makeButton(player != null && player.isPlaying() ? "PAUSE" : "PLAY");
-        Button next = makeButton(">");
+        Button previous = playerControlButton("‹");
+        Button play = playerControlButton(player != null && player.isPlaying() ? "Ⅱ" : "▶");
+        Button next = playerControlButton("›");
         previous.setOnClickListener(v -> playRelative(-1));
         play.setOnClickListener(v -> {
             boolean playing = useVlc ? vlcPlayer != null && vlcPlayer.isPlaying()
@@ -292,11 +292,11 @@ public class MainActivity extends AppCompatActivity {
                 if (useVlc && vlcPlayer != null) vlcPlayer.play();
                 else if (player != null) player.play();
                 else { toast("Pilih channel terlebih dahulu."); return; }
-                play.setText("PAUSE");
+                play.setText("Ⅱ");
             } else {
                 if (useVlc && vlcPlayer != null) vlcPlayer.pause();
                 else if (player != null) player.pause();
-                play.setText("PLAY");
+                play.setText("▶");
             }
         });
         next.setOnClickListener(v -> playRelative(1));
@@ -309,10 +309,10 @@ public class MainActivity extends AppCompatActivity {
         tools.setGravity(Gravity.CENTER);
         tools.setPadding(dp(8), dp(5), dp(8), landscape ? dp(4) : dp(9));
         tools.setBackground(homeSurface(0xFF1C1828, 0xFF100F18));
-        Button audio = makeButton("AUDIO");
-        Button quality = makeButton("HD");
-        Button aspect = makeButton("FIT");
-        engineButton = makeButton("MEDIA3");
+        Button audio = playerControlButton("♫");
+        Button quality = playerControlButton("HD");
+        Button aspect = playerControlButton("⛶");
+        engineButton = playerControlButton("M3");
         engineButton.setOnClickListener(v -> togglePlaybackEngine());
         audio.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_AUDIO, "Audio"));
         quality.setOnClickListener(v -> showTrackSelection(C.TRACK_TYPE_VIDEO, "Kualitas video"));
@@ -332,6 +332,20 @@ public class MainActivity extends AppCompatActivity {
         tools.addView(engineButton);
         root.addView(tools);
         setContentView(root);
+    }
+
+    private Button playerControlButton(String symbol) {
+        Button button = makeButton(symbol);
+        button.setTextSize(16);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(42));
+        button.setMinimumHeight(dp(42));
+        button.setPadding(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        params.setMargins(dp(3), 0, dp(3), 0);
+        button.setLayoutParams(params);
+        return button;
     }
 
     private void showTrackSelection(int trackType, String title) {
@@ -1036,7 +1050,7 @@ public class MainActivity extends AppCompatActivity {
     private void togglePlaybackEngine() {
         useVlc = !useVlc;
         if (!useVlc) vlcFallbackAttempted = false;
-        if (engineButton != null) engineButton.setText(useVlc ? "VLC" : "MEDIA3");
+        if (engineButton != null) engineButton.setText(useVlc ? "VLC" : "M3");
         if (currentUrl != null) playUrl(currentUrl, currentTitle);
         else if (status != null) status.setText(useVlc ? "Engine VLC dipilih" : "Engine Media3 dipilih");
     }
@@ -1047,7 +1061,7 @@ public class MainActivity extends AppCompatActivity {
         if (!sameStream) {
             useVlc = false;
             vlcFallbackAttempted = false;
-            if (engineButton != null) engineButton.setText("MEDIA3");
+            if (engineButton != null) engineButton.setText("M3");
         }
         currentUrl = url;
         currentTitle = title == null ? "Streaming" : title;
@@ -1077,7 +1091,7 @@ public class MainActivity extends AppCompatActivity {
                             if (!useVlc && !vlcFallbackAttempted && currentUrl != null) {
                                 vlcFallbackAttempted = true;
                                 useVlc = true;
-                                if (engineButton != null) engineButton.setText("VLC AUTO");
+                                if (engineButton != null) engineButton.setText("VLC");
                                 if (status != null) status.setText("Media3 gagal; mencoba VLC…");
                                 playWithVlc(currentUrl, currentTitle);
                             } else if (!useVlc && status != null) {
