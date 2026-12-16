@@ -2,7 +2,7 @@ name: Build XStream APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/all-in-one-package" ]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,9 +15,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.4"
+      - name: Set up Android SDK and native toolchain
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install FFmpeg build toolchain
+        run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0"
+      - name: Check out Media3 FFmpeg build scripts
+        uses: actions/checkout@v6
+        with:
+          repository: linusbjorklund/matinee-ffmpeg
+          ref: main
+          path: tools/matinee-ffmpeg
+          persist-credentials: false
+      - name: Build matching FFmpeg audio decoder
+        working-directory: tools/matinee-ffmpeg
+        run: |
+          sed -i 's/^MEDIA3_VERSION=.*/MEDIA3_VERSION=1.6.1/' versions.env
+          sed -i 's/^MEDIA3_COMMIT=.*/MEDIA3_COMMIT=1.6.1/' versions.env
+          sed -i 's/^DECODERS=.*/DECODERS="ac3 eac3 dca mp3 aac vorbis opus flac alac pcm_mulaw pcm_alaw amrnb amrwb"/' versions.env
+          # Apply native build fixes at the correct point: Media3 source is fetched inside build.sh.
+          # Set Android minSdk to XStream's API 23 and disable unused iconv in this audio-only build.
+          sed -i '/fetch https:\/\/github.com\/FFmpeg\/FFmpeg.git/a\\sed -i "/namespace '\''androidx.media3.decoder.ffmpeg'\''/a\\    defaultConfig { minSdk 23 }" "\${MEDIA3}/libraries/decoder_ffmpeg/build.gradle"' build.sh
+          sed -i '/--disable-vulkan/a\\  --disable-iconv' build.sh
+          ./build.sh 1.6.1-xstream
+          mkdir -p ../../app/libs
+          cp out/media3-ffmpeg-decoder-1.6.1-xstream.aar ../../app/libs/media3-ffmpeg-decoder-1.6.1.aar
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v6
         with:
           name: xstream-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/*.apk

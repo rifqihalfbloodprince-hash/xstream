@@ -11,6 +11,23 @@ android {
         versionCode 1
         versionName '0.1.0'
     }
+    // Produce one APK per CPU architecture. Keep ABI selection here only;
+    // combining ndk abiFilters with splits.abi causes an AGP configuration error.
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk false
+        }
+    }
+    // Compress native shared libraries inside the APK to reduce download size.
+    // Android extracts them during installation; installed native footprint is unchanged.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -23,4 +40,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.6.1'
     implementation 'androidx.media3:media3-exoplayer-dash:1.6.1'
     implementation 'androidx.media3:media3-ui:1.6.1'
+    // Optional alternate playback engine for streams unsupported by device decoders.
+    implementation 'org.videolan.android:libvlc-all:3.7.8'
+    // Built from the matching Media3 1.6.1 source during CI (audio decoder fallback).
+    implementation files('libs/media3-ffmpeg-decoder-1.6.1.aar')
 }
